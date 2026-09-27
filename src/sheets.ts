@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { type SheetsGateway } from "./auth.js";
 
 import { selectedSheetsPath } from "./config.js";
-import type { SelectedSheet } from "./lca-types.js";
+import type { SelectedSheet } from "./sheet-ranges.js";
 import { buildSheetRanges } from "./sheet-ranges.js";
 
 export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
@@ -17,8 +17,7 @@ export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
 		}
 	}
 
-	// Get the values from the spreadsheet.
-	let selectedSheets: SelectedSheet[];
+	let selectedSheets;
 	try {
 		selectedSheets = await checkbox(
 			{
@@ -47,6 +46,7 @@ export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
 }
 
 export class NoSheetsSelectedError extends Error {}
+export class ParseError extends Error {}
 
 export async function readSheets(gateway: Pick<SheetsGateway, "sheetValues">) {
 	let raw: string;
@@ -66,7 +66,7 @@ export async function readSheets(gateway: Pick<SheetsGateway, "sheetValues">) {
 	}
 
 	// if any of the selected sheets are missing a range, build them first
-	const unmapped = selected.filter((sheet) => !sheet.topLeft || !sheet.rightEdge);
+	const unmapped = selected.filter((sheet) => !sheet.leftCol || !sheet.startRow || !sheet.rightCol);
 	if (unmapped.length > 0) {
 		for (const sheet of unmapped) {
 			const values = await gateway.sheetValues(sheet.name, "");
@@ -79,14 +79,19 @@ export async function readSheets(gateway: Pick<SheetsGateway, "sheetValues">) {
 	for (const sheet of selected) {
 		// create the query for the api in A1 notation
 		// see: https://developers.google.com/workspace/sheets/api/guides/concepts
-		const { topLeft, rightEdge } = sheet;
-		const range = `!${topLeft}:${rightEdge}`;
+		const { leftCol, startRow, rightCol } = sheet;
+		const range = `!${leftCol}${startRow}:${rightCol}`;
 
-
-	}
-
-	if (foundRanges) {
-		await fs.promises.writeFile(selectedSheetsPath, JSON.stringify(selected, null, 2));
-		console.log("Saved sheet ranges to cache/selected-sheets.json");
+		// Get all the sketches marked as "completed"
+		const [header, ...rows] = await gateway.sheetValues(sheet.name, range);
+		if (!header) throw new ParseError(`Sheet "${sheet.name}" returned no data for range ${range}`);
+		const records = rows
+			.map((r, i) => ({ r, rowNum: i + startRow + 1 })) // add offset to get current row
+			.filter(({ r }) => r[r.length - 1] === "Completed") // The right edge is defined by the "Status" col
+			.map(({ r, rowNum }) => ({
+				_row: rowNum,
+				...Object.fromEntries(header.map((h, j) => [h, r[j] ?? ""])),
+			}));
+		console.log(records);
 	}
 }

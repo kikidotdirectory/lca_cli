@@ -4,7 +4,7 @@ import { Command } from "commander";
 import { createSheetsGateway, login } from "./auth.js";
 import { NoAccessError, NotLoggedInError, SpreadsheetNotFoundError } from "./auth.js";
 import { HeaderNotFoundError } from "./sheet-ranges.js";
-import { NoSheetsSelectedError, readSheets, selectSheets } from "./sheets.js";
+import { NoSheetsSelectedError, ParseError, readSheets, selectSheets } from "./sheets.js";
 
 const program: Command = new Command();
 
@@ -50,7 +50,7 @@ try {
 	if (error instanceof NoSheetsSelectedError) {
 		program.error(`${error.message} Run \`lca sheetselect\`.`);
 	}
-	if (error instanceof HeaderNotFoundError) {
+	if (error instanceof HeaderNotFoundError || error instanceof ParseError) {
 		program.error(error.message);
 	}
 	throw error; // unexpected: show the full stack

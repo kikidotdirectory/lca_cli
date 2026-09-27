@@ -13,6 +13,8 @@ export class HeaderNotFoundError extends Error {}
 // find the header row (the one with both "SKU" and "Status") and return the
 // table bounds in A1 notation. rightEdge is a bare column so the range stays
 // open-ended downward, e.g. "B9:AX" covers every row from 9 to the end.
+export type SelectedSheet = { name: string; id: number; leftCol?: string; startRow: number; rightCol?: string };
+
 export function buildSheetRanges(sheetName: string, values: string[][]) {
 	const searchLimit = 50; // arbitrary limit to search
 
@@ -24,8 +26,9 @@ export function buildSheetRanges(sheetName: string, values: string[][]) {
 		if (hasSKU && hasStatus) {
 			const firstCol = row.findIndex((cell) => cell.trim() !== "");
 			return {
-				topLeft: `${toColumn(firstCol)}${i + 1}`,
-				rightEdge: toColumn(statusIndex),
+				leftCol: `${toColumn(firstCol)}`,
+				startRow: i + 1,
+				rightCol: toColumn(statusIndex),
 			};
 		}
 
