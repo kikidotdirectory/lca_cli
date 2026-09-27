@@ -10,7 +10,7 @@ import {
 	ParseError,
 	SpreadsheetNotFoundError,
 } from "./errors.js";
-import { getCompletedSketches } from "./sheets.js";
+import { getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
 
 const program: Command = new Command();

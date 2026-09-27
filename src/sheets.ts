@@ -2,7 +2,7 @@ import { type sheets_v4 } from "@googleapis/sheets";
 import { checkbox } from "@inquirer/prompts";
 import fs from "node:fs";
 
-import { type SheetValues } from "./auth.js";
+import { type SheetRows, type SheetValues } from "./auth.js";
 
 import { selectedSheetsPath } from "./config.js";
 import { HeaderNotFoundError, NoSheetsSelectedError } from "./errors.js";
@@ -63,13 +63,18 @@ export async function getSelectedSheets(): Promise<string[]> {
 	return sheetNames;
 }
 
-function getHeaderIndexes(sheetName: string, sheetValues: string[][]) {
-	const searchLimit = 15; // arbitrary limit to search
-	const requiredValues = ["SKU", "Subject", "Verified", "Longitude", "Latitude", "Status"];
+const requiredValues = ["SKU", "Subject", "Verified", "Address", "Longitude", "Latitude", "Status"] as const;
+type RequiredValue = (typeof requiredValues)[number];
 
-	for (const [rowIndex, row] of sheetValues.slice(0, searchLimit).entries()) {
-		const values: Record<string, number> = {};
-		const missing: string[] = [];
+// row index of the header row, and the column index of each required header
+type SheetHeader = { _row: number; values: Record<RequiredValue, number> };
+
+function getHeaderIndexes(rows: SheetRows): SheetHeader {
+	const searchLimit = 15; // arbitrary limit to search
+
+	for (const [rowIndex, row] of rows.slice(0, searchLimit).entries()) {
+		const values: Partial<Record<RequiredValue, number>> = {};
+		const missing: RequiredValue[] = [];
 
 		for (const value of requiredValues) {
 			const index = row.indexOf(value);
@@ -80,18 +85,86 @@ function getHeaderIndexes(sheetName: string, sheetValues: string[][]) {
 		if (missing.length === requiredValues.length) continue; // not the header row
 		if (missing.length > 0) {
 			throw new HeaderNotFoundError(
-				`Header row ${rowIndex + 1} of "${sheetName}" is missing: ${missing.map((v) => `"${v}"`).join(", ")}`,
+				`Header row ${rowIndex + 1} is missing: ${missing.map((v) => `"${v}"`).join(", ")}`,
 			);
 		}
 
-		return { _row: rowIndex, values };
+		return { _row: rowIndex, values: values as Record<RequiredValue, number> }; // nothing missing, so every key is set
 	}
 
-	throw new HeaderNotFoundError(`Could not find a header row in the first ${searchLimit} rows of "${sheetName}".`);
+	throw new HeaderNotFoundError(`Could not find a header row in the first ${searchLimit} rows.`);
+}
+
+type Sketch = {
+	_row: number;
+	SKU: string | undefined;
+	Subject: string | undefined;
+	Verified: string | undefined;
+	Address: string | undefined;
+	Longitude: number | undefined;
+	Latitude: number | undefined;
+};
+
+function filterCompletedSketches(header: SheetHeader, rows: SheetRows) {
+	const completed: Sketch[] = [];
+	const deformed: Sketch[] = [];
+	for (let i = header._row + 1; i < rows.length; i++) {
+		const row = rows?.[i];
+		if (!row) continue;
+
+		const status = row[header.values.Status];
+		if (status !== "Completed") continue;
+
+		// skip rows that already have coordinates
+		if (row[header.values.Latitude] && row[header.values.Longitude]) continue;
+
+		const sketch: Sketch = {
+			_row: i + 1, // Google sheets is 1-indexed
+			SKU: row[header.values.SKU],
+			Subject: row[header.values.Subject],
+			Verified: row[header.values.Verified],
+			Address: row[header.values.Address],
+			Longitude: undefined,
+			Latitude: undefined,
+		};
+		if (!sketch.SKU || !sketch.Subject) {
+			deformed.push(sketch);
+			continue;
+		}
+		completed.push(sketch);
+	}
+	return { completed, deformed };
 }
 
 export async function getCompletedSketches(sheetValues: SheetValues) {
-	Object.entries(sheetValues).forEach(([city, sketches]) => {
-		console.log(getHeaderIndexes(city, sketches));
-	});
+	const skipped: string[] = [];
+	const allCompleted: Sketch[] = [];
+	const allDeformed: { city: string; sketches: Sketch[] }[] = [];
+
+	for (const [city, sketches] of Object.entries(sheetValues)) {
+		let header;
+		try {
+			header = getHeaderIndexes(sketches);
+			const { completed, deformed } = filterCompletedSketches(header, sketches);
+			allCompleted.push(...completed);
+			if (deformed.length > 0) {
+				allDeformed.push({ city, sketches: deformed });
+			}
+		} catch (error) {
+			// bad header row: skip this sheet, report it once everything else is done
+			if (error instanceof HeaderNotFoundError) {
+				skipped.push(`"${city}": ${error.message}`);
+				continue;
+			}
+			throw error;
+		}
+	}
+
+	if (skipped.length > 0) {
+		console.warn(`\nSkipped ${skipped.length} sheet(s):`);
+		for (const message of skipped) console.warn(`  - ${message}`);
+	}
+
+	console.log(allCompleted.length);
+	console.log(allDeformed.length);
 }

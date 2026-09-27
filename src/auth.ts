@@ -145,7 +145,8 @@ function translate(error: unknown): never {
 }
 
 export type SheetsGateway = Awaited<ReturnType<typeof createSheetsGateway>>;
-export type SheetValues = Record<string, string[][]>;
+export type SheetRows = string[][]; // one sheet: rows of cells
+export type SheetValues = Record<string, SheetRows>; // sheet name -> rows
 
 export async function createSheetsGateway(spreadsheetId: string) {
 	const auth = await getAuthenticatedClient().catch((e) => {
