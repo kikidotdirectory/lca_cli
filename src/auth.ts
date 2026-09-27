@@ -6,10 +6,7 @@ import path from "node:path";
 import open from "open";
 import enableDestroy from "server-destroy";
 import { cache_dir } from "./config.js";
-
-export class NotLoggedInError extends Error {}
-export class SpreadsheetNotFoundError extends Error {}
-export class NoAccessError extends Error {}
+import { NoAccessError, NotLoggedInError, SpreadsheetNotFoundError } from "./errors.js";
 
 const credentials_path = path.join(process.cwd(), "credentials.json");
 const token_path = path.join(cache_dir, "token.json");

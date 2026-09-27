@@ -2,9 +2,10 @@ import { type sheets_v4 } from "@googleapis/sheets";
 import { checkbox } from "@inquirer/prompts";
 import fs from "node:fs";
 
-import { type SheetsGateway } from "./auth.js";
+import { type SheetValues } from "./auth.js";
 
 import { selectedSheetsPath } from "./config.js";
+import { HeaderNotFoundError, NoSheetsSelectedError } from "./errors.js";
 import type { SelectedSheet } from "./sheet-ranges.js";
 import { buildSheetRanges } from "./sheet-ranges.js";
 
@@ -44,9 +45,6 @@ export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
 		console.log(`Saved ${selectedLength} entries to ./selected-sheets.json`);
 	}
 }
-
-export class NoSheetsSelectedError extends Error {}
-export class ParseError extends Error {}
 
 export async function readSheets(gateway: Pick<SheetsGateway, "sheetValues">) {
 	let raw: string;

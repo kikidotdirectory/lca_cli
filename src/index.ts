@@ -2,9 +2,15 @@
 import "dotenv/config";
 import { Command } from "commander";
 import { createSheetsGateway, login } from "./auth.js";
-import { NoAccessError, NotLoggedInError, SpreadsheetNotFoundError } from "./auth.js";
-import { HeaderNotFoundError } from "./sheet-ranges.js";
-import { NoSheetsSelectedError, ParseError, readSheets, selectSheets } from "./sheets.js";
+import { readSheets, selectSheets } from "./sheets.js";
+import {
+	HeaderNotFoundError,
+	NoAccessError,
+	NoSheetsSelectedError,
+	NotLoggedInError,
+	ParseError,
+	SpreadsheetNotFoundError,
+} from "./errors.js";
 
 const program: Command = new Command();
 

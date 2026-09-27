@@ -1,3 +1,5 @@
+import { HeaderNotFoundError } from "./errors.js";
+
 // todo: relocate this
 // 0-based column index -> A1 column letters (0 -> A, 25 -> Z, 26 -> AA)
 function toColumn(index: number) {
@@ -7,8 +9,6 @@ function toColumn(index: number) {
 	}
 	return column;
 }
-
-export class HeaderNotFoundError extends Error {}
 
 // find the header row (the one with both "SKU" and "Status") and return the
 // table bounds in A1 notation. rightEdge is a bare column so the range stays
