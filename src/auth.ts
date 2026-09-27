@@ -145,6 +145,7 @@ function translate(error: unknown): never {
 }
 
 export type SheetsGateway = Awaited<ReturnType<typeof createSheetsGateway>>;
+export type SheetValues = Record<string, string[][]>;
 
 export async function createSheetsGateway(spreadsheetId: string) {
 	const auth = await getAuthenticatedClient().catch((e) => {
@@ -157,12 +158,16 @@ export async function createSheetsGateway(spreadsheetId: string) {
 			const result = await sheetsClient.spreadsheets.get({ spreadsheetId }).catch(translate);
 			return result.data.sheets ?? [];
 		},
-		sheetValues: async (sheetName: string, range = "") => {
-			const result = await sheetsClient.spreadsheets.values.get({
+		getSheets: async (sheetNames: string[]): Promise<SheetValues> => {
+			const res = await sheetsClient.spreadsheets.values.batchGet({
 				spreadsheetId,
-				range: `'${sheetName.replaceAll("'", "''")}'${range}`,
-			}).catch(translate);
-			return result.data.values ?? [];
+				ranges: sheetNames.map(name => `'${name.replace(/'/g, "''")}'`),
+			});
+
+			// Key results by the names you passed in; the response keeps request order
+			return Object.fromEntries(
+				(res.data.valueRanges ?? []).map((vr, i) => [sheetNames[i], vr.values ?? []]),
+			);
 		},
 	};
 }

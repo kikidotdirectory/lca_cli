@@ -2,7 +2,6 @@
 import "dotenv/config";
 import { Command } from "commander";
 import { createSheetsGateway, login } from "./auth.js";
-import { readSheets, selectSheets } from "./sheets.js";
 import {
 	HeaderNotFoundError,
 	NoAccessError,
@@ -11,6 +10,8 @@ import {
 	ParseError,
 	SpreadsheetNotFoundError,
 } from "./errors.js";
+import { getCompletedSketches } from "./sheets.js";
+import { selectSheets } from "./sheets.js";
 
 const program: Command = new Command();
 
@@ -41,7 +42,9 @@ program
 	.command("buildsheets")
 	.action(async () => {
 		const gateway = await createSheetsGateway(getSpreadsheetId());
-		await readSheets(gateway);
+		const selectedSheets = await getSelectedSheets();
+		const sheetContents = await gateway.getSheets(selectedSheets);
+		await getCompletedSketches(sheetContents);
 	});
 
 try {
