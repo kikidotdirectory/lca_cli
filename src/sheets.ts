@@ -65,23 +65,24 @@ export async function readSheets(gateway: Pick<SheetsGateway, "sheetValues">) {
 		throw new NoSheetsSelectedError("No sheets selected.");
 	}
 
-	let foundRanges = false;
+	// if any of the selected sheets are missing a range, build them first
+	const unmapped = selected.filter((sheet) => !sheet.topLeft || !sheet.rightEdge);
+	if (unmapped.length > 0) {
+		for (const sheet of unmapped) {
+			const values = await gateway.sheetValues(sheet.name, "");
+			Object.assign(sheet, buildSheetRanges(sheet.name, values));
+		}
+		await fs.promises.writeFile(selectedSheetsPath, JSON.stringify(selected, null, 2));
+		console.log(`Added ${unmapped.length} ranges to ${selectedSheetsPath}`);
+	}
 
 	for (const sheet of selected) {
-		// check if the range of the actual sheet is known as the spreadsheet is not
-		// necessarily structured. if it is, create the query for it in A1 notation
+		// create the query for the api in A1 notation
 		// see: https://developers.google.com/workspace/sheets/api/guides/concepts
 		const { topLeft, rightEdge } = sheet;
-		const range = !topLeft || !rightEdge ? "" : `!${topLeft}:${rightEdge}`;
+		const range = `!${topLeft}:${rightEdge}`;
 
-		const values = await gateway.sheetValues(sheet.name, range);
 
-		if (range === "") {
-			const bounds = buildSheetRanges(sheet.name, values);
-			sheet.topLeft = bounds.topLeft;
-			sheet.rightEdge = bounds.rightEdge;
-			foundRanges = true;
-		}
 	}
 
 	if (foundRanges) {
