@@ -6,3 +6,4 @@ await fs.promises.mkdir(cache_dir, { recursive: true });
 
 export const spreadsheetId = process.env.SPREADSHEET_ID;
 export const selectedSheetsPath = path.join(cache_dir, "selected-sheets.json");
+export const completedSketchesPath = path.join(cache_dir, "completed-sketches.json");

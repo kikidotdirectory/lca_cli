@@ -10,7 +10,7 @@ import {
 	ParseError,
 	SpreadsheetNotFoundError,
 } from "./errors.js";
-import { getCompletedSketches, getSelectedSheets } from "./sheets.js";
+import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
 
 const program: Command = new Command();
@@ -40,11 +40,20 @@ program
 
 program
 	.command("buildsheets")
-	.action(async () => {
+	.option("-w --write", "Whether or not to write output to file.")
+	.option("-g --geocode", "Whether or not to geocode output.")
+	.option("-l --locations <locations...>", "Only get from these locations:", [])
+	.option("-t --types <types...>", "Only include these subject types:", [])
+	.action(async (options) => {
+		if (options.types.length !== 0) {}
 		const gateway = await createSheetsGateway(getSpreadsheetId());
-		const selectedSheets = await getSelectedSheets();
+		const selectedSheets = filterSheetsByLocation(await getSelectedSheets(), options.locations);
 		const sheetContents = await gateway.getSheets(selectedSheets);
-		await getCompletedSketches(sheetContents);
+		const sketches = filterSketchesByType(
+			await getCompletedSketches(sheetContents, { write: options.write }),
+			options.types,
+		);
+		console.log(sketches);
 	});
 
 try {

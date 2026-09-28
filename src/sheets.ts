@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 import { type SheetRows, type SheetValues } from "./auth.js";
 
-import { selectedSheetsPath } from "./config.js";
+import { completedSketchesPath, selectedSheetsPath } from "./config.js";
 import { HeaderNotFoundError, NoSheetsSelectedError } from "./errors.js";
 
 export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
@@ -63,6 +63,50 @@ export async function getSelectedSheets(): Promise<string[]> {
 	return sheetNames;
 }
 
+// todo: add proper errors
+// keep only the selected sheets named in `locations`; no locations = keep all
+export function filterSheetsByLocation(sheetNames: string[], locations: string[] = []): string[] {
+	if (locations.length === 0) return sheetNames;
+	const filtered = sheetNames.filter((name) => locations.includes(name));
+	if (filtered.length === 0) throw Error("No selected locations match the locations passed in.");
+	return filtered;
+}
+
+// todo: add more types
+const sketchTypeAliases = {
+	"bu": ["bu", "business"],
+	"lm": ["lm", "landmark"],
+	"mu": ["mu", "mural"],
+} as const;
+type SketchType = keyof typeof sketchTypeAliases;
+const sketchTypeLookup = new Map<string, SketchType>(
+	Object.entries(sketchTypeAliases)
+		.flatMap(([type, aliases]) => aliases.map((alias) => [alias.toLowerCase(), type as SketchType])),
+);
+
+function parseSketchType(input: string): SketchType {
+	const type = sketchTypeLookup.get(input.trim().toLowerCase());
+	if (!type) {
+		const accepted = [...sketchTypeLookup.keys()].map((k) => `"${k}"`).join(", ");
+		throw new Error(`Unknown sketch type "${input}". Accepted: ${accepted}`);
+	}
+	return type;
+}
+
+function typeFromSku(sku: string): SketchType | undefined {
+	const segment = sku.split("-")[1];
+	return segment ? sketchTypeLookup.get(segment.toLowerCase()) : undefined;
+}
+
+export function filterSketchesByType(sketches: ParsedSketch[], types: string[] = []): ParsedSketch[] {
+	if (types.length === 0) return sketches;
+	const wanted = new Set(types.map(parseSketchType));
+	return sketches.filter((sketch) => {
+		const type = typeFromSku(sketch.SKU);
+		return type !== undefined && wanted.has(type);
+	});
+}
+
 const requiredValues = ["SKU", "Subject", "Verified", "Address", "Longitude", "Latitude", "Status"] as const;
 type RequiredValue = (typeof requiredValues)[number];
 
@@ -95,18 +139,25 @@ function getHeaderIndexes(rows: SheetRows): SheetHeader {
 	throw new HeaderNotFoundError(`Could not find a header row in the first ${searchLimit} rows.`);
 }
 
-type Sketch = {
+export type Sketch = {
 	_row: number;
+	City: string;
 	SKU: string | undefined;
-	Subject: string | undefined;
+	Subject: string | undefined; // sheet name
 	Verified: string | undefined;
 	Address: string | undefined;
 	Longitude: number | undefined;
 	Latitude: number | undefined;
 };
 
-function filterCompletedSketches(header: SheetHeader, rows: SheetRows) {
-	const completed: Sketch[] = [];
+// a Sketch with SKU and Subject guaranteed present
+export type ParsedSketch = Sketch & {
+	SKU: string;
+	Subject: string;
+};;
+
+function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetRows) {
+	const completed: ParsedSketch[] = [];
 	const deformed: Sketch[] = [];
 	for (let i = header._row + 1; i < rows.length; i++) {
 		const row = rows?.[i];
@@ -120,6 +171,7 @@ function filterCompletedSketches(header: SheetHeader, rows: SheetRows) {
 
 		const sketch: Sketch = {
 			_row: i + 1, // Google sheets is 1-indexed
+			City: city,
 			SKU: row[header.values.SKU],
 			Subject: row[header.values.Subject],
 			Verified: row[header.values.Verified],
@@ -131,21 +183,25 @@ function filterCompletedSketches(header: SheetHeader, rows: SheetRows) {
 			deformed.push(sketch);
 			continue;
 		}
-		completed.push(sketch);
+		completed.push(sketch as ParsedSketch);
 	}
 	return { completed, deformed };
 }
 
-export async function getCompletedSketches(sheetValues: SheetValues) {
+type buildSheetsParams = { write?: boolean };
+export async function getCompletedSketches(
+	sheetValues: SheetValues,
+	params: buildSheetsParams,
+): Promise<ParsedSketch[]> {
 	const skipped: string[] = [];
-	const allCompleted: Sketch[] = [];
+	const allCompleted: ParsedSketch[] = [];
 	const allDeformed: { city: string; sketches: Sketch[] }[] = [];
 
 	for (const [city, sketches] of Object.entries(sheetValues)) {
 		let header;
 		try {
 			header = getHeaderIndexes(sketches);
-			const { completed, deformed } = filterCompletedSketches(header, sketches);
+			const { completed, deformed } = filterCompletedSketches(city, header, sketches);
 			allCompleted.push(...completed);
 			if (deformed.length > 0) {
 				allDeformed.push({ city, sketches: deformed });
@@ -165,6 +221,17 @@ export async function getCompletedSketches(sheetValues: SheetValues) {
 		for (const message of skipped) console.warn(`  - ${message}`);
 	}
 
-	console.log(allCompleted.length);
-	console.log(allDeformed.length);
+	if (allDeformed.length > 0) {
+		console.warn(`\nSkipped completed rows missing SKU or Subject:`);
+		for (const { city, sketches } of allDeformed) {
+			console.warn(`  - "${city}": row(s) ${sketches.map((s) => s._row).join(", ")}`);
+		}
+	}
+
+	if (params.write) {
+		await fs.promises.writeFile(completedSketchesPath, JSON.stringify(allCompleted, null, 2));
+		console.log(`\nSaved ${allCompleted.length} completed sketch(es) to ${completedSketchesPath}`);
+	}
+
+	return allCompleted;
 }
