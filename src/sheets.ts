@@ -67,7 +67,7 @@ export async function getSelectedSheets(): Promise<string[]> {
 // keep only the selected sheets named in `locations`; no locations = keep all
 export function filterSheetsByLocation(sheetNames: string[], locations: string[] = []): string[] {
 	if (locations.length === 0) return sheetNames;
-	const filtered = sheetNames.filter((name) => locations.includes(name));
+	const filtered = sheetNames.filter((name) => locations.includes(name.toLowerCase()));
 	if (filtered.length === 0) throw Error("No selected locations match the locations passed in.");
 	return filtered;
 }
@@ -154,7 +154,7 @@ export type Sketch = {
 export type ParsedSketch = Sketch & {
 	SKU: string;
 	Subject: string;
-};;
+};
 
 function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetRows) {
 	const completed: ParsedSketch[] = [];
