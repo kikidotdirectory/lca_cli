@@ -56,7 +56,7 @@ program
 		const sketches = filterSketchesByType(
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
-		const thumbnails = await makeAllThumbnails("_in", "_out");
+		const thumbnails = await makeAllThumbnails();
 
 		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches, thumbnails), { flag: "w+" });
 	});
