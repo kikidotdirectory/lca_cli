@@ -28,7 +28,8 @@
 		"dotenv": "^18.0.3",
 		"google-auth-library": "^11.1.0",
 		"open": "^11.0.4",
-		"server-destroy": "^1.0.1"
+		"server-destroy": "^1.0.1",
+		"sharp": "^0.35.5"
 	},
 	"devDependencies": {
 		"@commander-js/extra-typings": "^15.0.0",

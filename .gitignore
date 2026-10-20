@@ -3,5 +3,9 @@ node_modules
 cache
 .env
 bin
+dist
+
+_in
+_out
 
 credentials.json

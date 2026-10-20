@@ -1,10 +1,12 @@
 import { stringify } from "csv/sync";
 import type { ParsedSketch } from "./sheets.js";
+import type { Thumbnails } from "./thumbnails.js";
 import { slugify } from "./utilities.js";
 
 const SMALL_PRICE = 72;
 const LARGE_PRICE = 172;
 
+const thumbnail = "product.metafields.custom.thumbnail";
 const columns = [
 	"Title",
 	"URL handle",
@@ -14,14 +16,14 @@ const columns = [
 	"Option1 value",
 	"SKU",
 	"Price",
+	thumbnail,
 ];
 
-// Shopify groups rows by URL handle: the first row carries the product fields,
-// each following row with the same handle only needs its variant fields
-export function buildShopifyImport(items: ParsedSketch[]): string {
+export function buildShopifyImport(items: ParsedSketch[], thumbnails: Thumbnails): string {
 	return stringify(
 		items.flatMap((sketch) => {
 			const handle = slugify(sketch.City) + "/" + slugify(sketch.Subject);
+			const thumbnailUrl = thumbnails[sketch.SKU] ? thumbnails[sketch.SKU] : "";
 			return [
 				{
 					"Title": sketch.Subject,
@@ -32,6 +34,7 @@ export function buildShopifyImport(items: ParsedSketch[]): string {
 					"Option1 value": "Small",
 					"SKU": sketch.SKU,
 					"Price": SMALL_PRICE,
+					"product.metafields.custom.thumbnail": thumbnailUrl,
 				},
 				{
 					"URL handle": handle,

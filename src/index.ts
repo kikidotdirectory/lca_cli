@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import "dotenv/config";
-import { Command, Option } from "commander";
+import { Command } from "commander";
 import { writeFile } from "node:fs/promises";
 import { createSheetsGateway, login } from "./auth.js";
 import { buildShopifyImport } from "./build-exports.js";
@@ -14,7 +14,8 @@ import {
 } from "./errors.js";
 import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
-import { collectList, splitList } from "./utilities.js";
+import { makeAllThumbnails } from "./thumbnails.js";
+import { splitList } from "./utilities.js";
 
 const program: Command = new Command();
 
@@ -45,15 +46,9 @@ program
 program
 	.command("build")
 	.description("Import sketches from locations and build outputs for platforms.")
-	.argument("[locations...]", "Locations to import, e.g. `nyc sf` or `nyc,sf` (default: all)")
-	.addOption(
-		new Option("-o --output <platforms>", "Platforms to build, e.g. `-o web,print`")
-			.argParser(collectList)
-			.default([], "all"),
-	)
-	.action(async (locationArgs: string[], options: { output: string[] }) => {
+	.argument("[locations...]", "Locationr to import, e.g. `jc` or `nyc,hoboken` (default: all)")
+	.action(async (locationArgs: string[]) => {
 		const locations = locationArgs.flatMap(splitList);
-		const { output } = options;
 
 		const gateway = await createSheetsGateway(getSpreadsheetId());
 		const selectedSheets = filterSheetsByLocation(await getSelectedSheets(), locations);
@@ -61,26 +56,9 @@ program
 		const sketches = filterSketchesByType(
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
+		const thumbnails = await makeAllThumbnails("_in", "_out");
 
-		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches), { flag: "w+" });
-	});
-
-program
-	.command("buildsheets")
-	.option("-w --write", "Whether or not to write output to file.")
-	.option("-g --geocode", "Whether or not to geocode output.")
-	.option("-l --locations <locations...>", "Only get from these locations:", [])
-	.option("-t --types <types...>", "Only include these subject types:", [])
-	.action(async (options) => {
-		if (options.types.length !== 0) {}
-		const gateway = await createSheetsGateway(getSpreadsheetId());
-		const selectedSheets = filterSheetsByLocation(await getSelectedSheets(), options.locations);
-		const sheetContents = await gateway.getSheets(selectedSheets);
-		const sketches = filterSketchesByType(
-			await getCompletedSketches(sheetContents, { write: options.write }),
-			options.types,
-		);
-		console.log(sketches);
+		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches, thumbnails), { flag: "w+" });
 	});
 
 try {
