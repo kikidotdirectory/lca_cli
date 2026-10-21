@@ -86,7 +86,9 @@ export async function uploadThumbnails(thumbnails: Thumbnail[]) {
 			files: job.map((t) => ({
 				alt: t.alt,
 				contentType: "IMAGE",
+				filename: t.fileName,
 				originalSource: t.url,
+				duplicateResolutionMode: "REPLACE",
 			})),
 		});
 

@@ -6,6 +6,7 @@ import { in_dir, out_dir } from "./config.js";
 export type Thumbnail = {
 	sku: string;
 	url: string;
+	fileName: string;
 	alt: string;
 };
 
@@ -55,6 +56,7 @@ async function makeThumbnails(input_folder: string, thumbnailsFolderName: string
 		await img.flatten({ background: "#fff" }).jpeg({ quality: 75 }).toFile(thumbnailPath);
 		thumbnails.push({
 			sku,
+			fileName: thumbnailName,
 			url: `${remoteUrl}${thumbnailsFolderName}/${thumbnailName}`,
 			alt: `${sku} thumbnail`,
 		});
