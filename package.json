@@ -18,7 +18,8 @@
 		"prepare": "pnpm build",
 		"link:global": "pnpm build && pnpm add -g link:$PWD",
 		"unlink:global": "pnpm remove -g lca_cli",
-		"relink": "(pnpm unlink:global || true) && pnpm link:global"
+		"relink": "(pnpm unlink:global || true) && pnpm link:global",
+		"shopify:deploy": "shopify app deploy"
 	},
 	"dependencies": {
 		"@googleapis/sheets": "^18.0.0",

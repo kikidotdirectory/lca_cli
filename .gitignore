@@ -9,3 +9,5 @@ _in
 _out
 
 credentials.json
+
+.shopify/
