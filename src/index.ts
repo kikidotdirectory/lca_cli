@@ -12,9 +12,10 @@ import {
 	ParseError,
 	SpreadsheetNotFoundError,
 } from "./errors.js";
+import { uploadThumbnails } from "./fileUpload.js";
 import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
-import { makeAllThumbnails } from "./thumbnails.js";
+import { makeAllThumbnails, type Thumbnail } from "./thumbnails.js";
 import { splitList } from "./utilities.js";
 
 const program: Command = new Command();
@@ -46,7 +47,7 @@ program
 program
 	.command("build")
 	.description("Import sketches from locations and build outputs for platforms.")
-	.argument("[locations...]", "Locationr to import, e.g. `jc` or `nyc,hoboken` (default: all)")
+	.argument("[locations...]", "Locations to import, e.g. `jc` or `nyc,hoboken` (default: all)")
 	.action(async (locationArgs: string[]) => {
 		const locations = locationArgs.flatMap(splitList);
 
@@ -56,7 +57,8 @@ program
 		const sketches = filterSketchesByType(
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
-		const thumbnails = await makeAllThumbnails();
+		const thumbnails: Thumbnail[] = await makeAllThumbnails();
+		uploadThumbnails(thumbnails);
 
 		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches, thumbnails), { flag: "w+" });
 	});

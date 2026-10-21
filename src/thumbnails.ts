@@ -3,28 +3,35 @@ import path from "node:path";
 import sharp from "sharp";
 import { in_dir, out_dir } from "./config.js";
 
-export type Thumbnails = Record<string, string>;
+export type Thumbnail = {
+	sku: string;
+	url: string;
+	alt: string;
+};
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"]);
 
 const remoteUrl = "https://kikidotdirectory.github.io/lca_assets/";
 
-export async function makeAllThumbnails(): Promise<Thumbnails> {
+export async function makeAllThumbnails(): Promise<Thumbnail[]> {
 	const folders = (await readdir(in_dir, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name)
 		.sort();
 
-	const thumbnails: Thumbnails = {};
+	// keyed by sku so a sku in multiple folders keeps only the last one
+	const thumbnails = new Map<string, Thumbnail>();
 
 	for (const folder of folders) {
-		Object.assign(thumbnails, await makeThumbnails(path.join(in_dir, folder), "thumbnails"));
+		for (const thumbnail of await makeThumbnails(path.join(in_dir, folder), "thumbnails")) {
+			thumbnails.set(thumbnail.sku, thumbnail);
+		}
 	}
 
-	return thumbnails;
+	return [...thumbnails.values()];
 }
 
-async function makeThumbnails(input_folder: string, thumbnailsFolderName: string): Promise<Thumbnails> {
+async function makeThumbnails(input_folder: string, thumbnailsFolderName: string): Promise<Thumbnail[]> {
 	const thumbnailsDir = path.join(out_dir, thumbnailsFolderName);
 	await mkdir(thumbnailsDir, { recursive: true });
 
@@ -32,7 +39,7 @@ async function makeThumbnails(input_folder: string, thumbnailsFolderName: string
 		.filter((name) => IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase())) // skips .DS_Store etc.
 		.sort();
 
-	const thumbnails: Thumbnails = {};
+	const thumbnails: Thumbnail[] = [];
 
 	for (const name of files) {
 		const sku = name.split(" ")[0];
@@ -46,9 +53,13 @@ async function makeThumbnails(input_folder: string, thumbnailsFolderName: string
 		const thumbnailPath = path.join(thumbnailsDir, thumbnailName);
 
 		await img.flatten({ background: "#fff" }).jpeg({ quality: 75 }).toFile(thumbnailPath);
-		thumbnails[sku] = `${remoteUrl}${thumbnailsFolderName}/${thumbnailName}`;
+		thumbnails.push({
+			sku,
+			url: `${remoteUrl}${thumbnailsFolderName}/${thumbnailName}`,
+			alt: `${sku} thumbnail`,
+		});
 	}
 
-	console.log(`built ${Object.keys(thumbnails).length} thumbnails`);
+	console.log(`built ${thumbnails.length} thumbnails`);
 	return thumbnails;
 }
