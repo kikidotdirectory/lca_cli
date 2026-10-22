@@ -38,7 +38,7 @@ query fileStatus($ids: [ID!]!) {
 }
 `;
 
-type FileNode = {
+type FileResponse = {
 	id: string;
 	fileStatus: "UPLOADED" | "PROCESSING" | "READY" | "FAILED";
 	fileErrors: { code: string; message: string; details: string | null }[];
@@ -48,14 +48,14 @@ type FileNode = {
 
 async function waitForFiles(ids: string[]) {
 	let pending = ids;
-	const ready: FileNode[] = [];
-	const failed: FileNode[] = [];
+	const ready: FileResponse[] = [];
+	const failed: FileResponse[] = [];
 
 	for (let i = 0; i < 30 && pending.length; i++) {
 		const res = await runQuery(fileStatusQuery, { ids: pending });
 		const stillPending = [];
 
-		for (const node of res.data.nodes as FileNode[]) {
+		for (const node of res.data.nodes as FileResponse[]) {
 			if (node.fileStatus === "READY") ready.push(node);
 			else if (node.fileStatus === "FAILED") failed.push(node);
 			else stillPending.push(node.id);
