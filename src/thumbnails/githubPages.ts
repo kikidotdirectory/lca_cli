@@ -9,9 +9,9 @@ export async function pushAssets() {
 	let today = new Date().toISOString().slice(0, 10);
 
 	const git: SimpleGit = simpleGit({ baseDir: repoPath });
-	await git.pull("origin", "main", { "--rebase": "true" });
 	await git.add(".");
-	await git.commit(`thumbnails sync: ${today}`);
+	if (!(await git.status()).isClean()) await git.commit(`thumbnails sync: ${today}`);
+	await git.pull("origin", "main", { "--rebase": "true" });
 	await git.push();
 	return git.revparse("HEAD");
 }
