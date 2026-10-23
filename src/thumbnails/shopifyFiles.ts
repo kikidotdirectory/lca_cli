@@ -1,7 +1,6 @@
 import "dotenv/config";
-import { execFile } from "node:child_process";
 import { runQuery } from "../shopify.js";
-import type { Thumbnail } from "./buildThumbnails.js";
+import type { Thumbnail } from "./build.js";
 
 const fileCreateMutation = `
 mutation fileCreate($files: [FileCreateInput!]!) {
