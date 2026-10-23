@@ -1,4 +1,5 @@
-import { mkdir, readdir, rm } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
@@ -11,50 +12,46 @@ export type Thumbnail = {
 
 const remoteUrl = "https://kikidotdirectory.github.io/lca_assets/";
 
-export async function makeAllThumbnails(filePaths: string[], thumbnailsDir: string): Promise<Thumbnail[]> {
+export async function makeAllThumbnails(files: Dirent[], thumbnailsDir: string): Promise<Thumbnail[]> {
 	await rm(thumbnailsDir, { recursive: true, force: true });
 	await mkdir(thumbnailsDir, { recursive: true });
 
 	// keyed by sku so a sku in multiple folders keeps only the last one
 	const thumbnails = new Map<string, Thumbnail>();
 
-	for (const path of filePaths) {
-		for (const thumbnail of await makeThumbnails(path, thumbnailsDir, "thumbnails")) {
-			thumbnails.set(thumbnail.sku, thumbnail);
-		}
+	for (const file of files) {
+		const thumbnail = await makeThumbnail(file, thumbnailsDir);
+		if (thumbnail) thumbnails.set(thumbnail.sku, thumbnail);
 	}
 
-	return [...thumbnails.values()];
+	const thumbnailsArray = [...thumbnails.values()];
+	console.log(`built ${thumbnailsArray.length} thumbnails`);
+	return thumbnailsArray;
 }
 
-async function makeThumbnails(
-	input_folder: string,
+async function makeThumbnail(
+	filePath: Dirent,
 	thumbnailsDir: string,
-	thumbnailsFolderName: string,
-): Promise<Thumbnail[]> {
-	const files = await readdir(input_folder);
-	const thumbnails: Thumbnail[] = [];
-
-	for (const name of files) {
-		const sku = name.split(" ")[0];
-		if (!sku) {
-			console.log(`could not parse ${name}`);
-			continue;
-		}
-
-		const img = sharp(path.join(input_folder, name)).resize(340, 340, { fit: "inside", withoutEnlargement: true });
-		const thumbnailName = sku + "_thumbnail.jpeg";
-		const thumbnailPath = path.join(thumbnailsDir, thumbnailName);
-
-		await img.flatten({ background: "#fff" }).jpeg({ quality: 75 }).toFile(thumbnailPath);
-		thumbnails.push({
-			sku,
-			fileName: thumbnailName,
-			url: `${remoteUrl}${thumbnailsFolderName}/${thumbnailName}`,
-			alt: `${sku} thumbnail`,
-		});
+): Promise<Thumbnail | void> {
+	const name = filePath.name;
+	const sku = name.split(" ")[0];
+	if (!sku) {
+		console.log(`could not parse ${name}`);
+		return;
 	}
 
-	console.log(`built ${thumbnails.length} thumbnails`);
-	return thumbnails;
+	const img = sharp(path.join(filePath.parentPath, filePath.name)).resize(340, 340, {
+		fit: "inside",
+		withoutEnlargement: true,
+	});
+	const thumbnailName = sku + "_thumbnail.jpeg";
+	const thumbnailPath = path.join(thumbnailsDir, thumbnailName);
+
+	await img.flatten({ background: "#fff" }).jpeg({ quality: 75 }).toFile(thumbnailPath);
+	return ({
+		sku,
+		fileName: thumbnailName,
+		url: `${remoteUrl}thumbnails/${thumbnailName}`,
+		alt: `${sku} thumbnail`,
+	});
 }
