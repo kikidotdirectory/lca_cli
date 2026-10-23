@@ -13,4 +13,35 @@ export async function syncThumbnails() {
 	await git.add(".");
 	await git.commit(`thumbnails sync: ${today}`);
 	await git.push();
+	return git.revparse("HEAD");
+}
+
+async function getLastBuildStatus() {
+	const token = process.env.GITHUB_ACCESS_TOKEN;
+
+	// todo: instead of hardcoding github link, set repo url in .env
+	const response = await fetch("https://api.github.com/repos/kikidotdirectory/lca_assets/pages/builds/latest", {
+		headers: {
+			Accept: "application/vnd.github+json",
+			Authorization: `Bearer ${token}`,
+			"X-GitHub-Api-Version": "2026-03-10",
+		},
+	});
+	if (!response.ok) throw new Error(`github pages status ${response.status}: ${await response.text()}`);
+	return response.json() as Promise<{ status: "queued" | "building" | "built" | "errored"; commit: string }>;
+}
+
+// polls until the pages build for commitSha is live; without a sha, waits for whatever build is latest
+export async function checkAssetsStatus(commitSha?: string) {
+	for (let i = 0; i < 30; i++) {
+		const res = await getLastBuildStatus();
+		// right after a push, "latest" can still be the previous build, so match the commit
+		const isOurBuild = !commitSha || res.commit === commitSha;
+
+		if (isOurBuild && res.status === "built") return;
+		if (isOurBuild && res.status === "errored") throw new Error(`github pages build failed for ${res.commit}`);
+
+		await new Promise((r) => setTimeout(r, 10000)); // wait 10 seconds
+	}
+	throw new Error("timed out waiting for github pages build");
 }

@@ -107,17 +107,3 @@ export async function uploadThumbnails(thumbnails: Thumbnail[]) {
 		}
 	}
 }
-
-async function checkPagesStatus() {
-	const token = process.env.GITHUB_ACCESS_TOKEN;
-
-	// todo: instead of hardcoding github link, set repo url in .env
-	const response = await fetch("https://api.github.com/repos/kikidotdirectory/lca_assets/pages/builds/latest", {
-		headers: {
-			Accept: "application/vnd.github+json",
-			Authorization: `Bearer ${token}`,
-			"X-GitHub-Api-Version": "2026-03-10",
-		},
-	});
-	return response.json();
-}
