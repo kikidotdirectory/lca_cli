@@ -5,7 +5,7 @@ export const cache_dir = path.join(process.cwd(), "cache");
 await fs.promises.mkdir(cache_dir, { recursive: true });
 
 export const out_dir = path.join(process.cwd(), "_out");
-await fs.promises.mkdir(cache_dir, { recursive: true });
+await fs.promises.mkdir(out_dir, { recursive: true });
 export const in_dir = path.join(process.cwd(), "_in");
 
 export const assets_dir = path.join(process.cwd(), process.env.ASSETS_REPO_DIR ?? "../lca_assets");
