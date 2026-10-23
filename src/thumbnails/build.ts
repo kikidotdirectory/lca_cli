@@ -12,7 +12,7 @@ export type Thumbnail = {
 
 const remoteUrl = "https://kikidotdirectory.github.io/lca_assets/";
 
-export async function makeAllThumbnails(files: Dirent[], thumbnailsDir: string): Promise<Thumbnail[]> {
+export async function buildThumbnails(files: Dirent[], thumbnailsDir: string): Promise<Thumbnail[]> {
 	await rm(thumbnailsDir, { recursive: true, force: true });
 	await mkdir(thumbnailsDir, { recursive: true });
 
@@ -20,7 +20,7 @@ export async function makeAllThumbnails(files: Dirent[], thumbnailsDir: string):
 	const thumbnails = new Map<string, Thumbnail>();
 
 	for (const file of files) {
-		const thumbnail = await makeThumbnail(file, thumbnailsDir);
+		const thumbnail = await buildThumbnail(file, thumbnailsDir);
 		if (thumbnail) thumbnails.set(thumbnail.sku, thumbnail);
 	}
 
@@ -29,7 +29,7 @@ export async function makeAllThumbnails(files: Dirent[], thumbnailsDir: string):
 	return thumbnailsArray;
 }
 
-async function makeThumbnail(
+async function buildThumbnail(
 	filePath: Dirent,
 	thumbnailsDir: string,
 ): Promise<Thumbnail | void> {

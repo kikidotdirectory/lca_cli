@@ -47,7 +47,7 @@ type FileResponse = {
 	image: { url: string; width: number; height: number } | null;
 };
 
-async function waitForFiles(ids: string[]) {
+async function waitForFilesReady(ids: string[]) {
 	let pending = ids;
 	const ready: FileResponse[] = [];
 	const failed: FileResponse[] = [];
@@ -79,7 +79,7 @@ function chunk(array: Thumbnail[], size: number): Thumbnail[][] {
 	return chunks;
 }
 
-export async function uploadThumbnails(thumbnails: Thumbnail[]) {
+export async function createShopifyFiles(thumbnails: Thumbnail[]) {
 	const jobs = chunk(thumbnails, 200);
 
 	for (const job of jobs) {
@@ -98,7 +98,7 @@ export async function uploadThumbnails(thumbnails: Thumbnail[]) {
 
 		const ids = created.data.fileCreate.files.map((f: { id: string }) => f.id);
 
-		const { ready, failed, timedOut } = await waitForFiles(ids);
+		const { ready, failed, timedOut } = await waitForFilesReady(ids);
 		console.log(`${ready.length} ready, ${failed.length} failed, ${timedOut.length} timed out`);
 
 		if (failed.length) {

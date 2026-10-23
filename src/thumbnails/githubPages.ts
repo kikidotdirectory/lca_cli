@@ -2,7 +2,7 @@ import "dotenv/config";
 import path from "node:path";
 import { type SimpleGit, simpleGit } from "simple-git";
 
-export async function syncThumbnails() {
+export async function pushAssets() {
 	const repoRelPath = process.env.ASSETS_REPO_DIR;
 	if (!repoRelPath) throw new Error("ASSETS_REPO_DIR is not set");
 	const repoPath = path.join(process.cwd(), repoRelPath);
@@ -16,7 +16,7 @@ export async function syncThumbnails() {
 	return git.revparse("HEAD");
 }
 
-async function getLastBuildStatus() {
+async function getLatestPagesBuild() {
 	const token = process.env.GITHUB_ACCESS_TOKEN;
 
 	// todo: instead of hardcoding github link, set repo url in .env
@@ -32,9 +32,9 @@ async function getLastBuildStatus() {
 }
 
 // polls until the pages build for commitSha is live; without a sha, waits for whatever build is latest
-export async function checkAssetsStatus(commitSha?: string) {
+export async function waitForPagesBuild(commitSha?: string) {
 	for (let i = 0; i < 30; i++) {
-		const res = await getLastBuildStatus();
+		const res = await getLatestPagesBuild();
 		// right after a push, "latest" can still be the previous build, so match the commit
 		const isOurBuild = !commitSha || res.commit === commitSha;
 
