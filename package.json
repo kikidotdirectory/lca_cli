@@ -18,16 +18,21 @@
 		"prepare": "pnpm build",
 		"link:global": "pnpm build && pnpm add -g link:$PWD",
 		"unlink:global": "pnpm remove -g lca_cli",
-		"relink": "(pnpm unlink:global || true) && pnpm link:global"
+		"relink": "(pnpm unlink:global || true) && pnpm link:global",
+		"shopify:deploy": "shopify app deploy"
 	},
 	"dependencies": {
 		"@googleapis/sheets": "^18.0.0",
 		"@inquirer/prompts": "^8.7.2",
 		"commander": "^15.0.0",
+		"csv": "^6.6.4",
 		"dotenv": "^18.0.3",
+		"glob": "^13.0.6",
 		"google-auth-library": "^11.1.0",
 		"open": "^11.0.4",
-		"server-destroy": "^1.0.1"
+		"server-destroy": "^1.0.1",
+		"sharp": "^0.35.5",
+		"simple-git": "^4.0.2"
 	},
 	"devDependencies": {
 		"@commander-js/extra-typings": "^15.0.0",
