@@ -1,6 +1,7 @@
 import "dotenv/config";
-import { runQuery } from "./shopify.js";
-import type { Thumbnail } from "./thumbnails.js";
+import { execFile } from "node:child_process";
+import { runQuery } from "../shopify.js";
+import type { Thumbnail } from "./buildThumbnails.js";
 
 const fileCreateMutation = `
 mutation fileCreate($files: [FileCreateInput!]!) {
@@ -105,4 +106,18 @@ export async function uploadThumbnails(thumbnails: Thumbnail[]) {
 			console.error(`Failed (${failed.length}):\n${lines}`);
 		}
 	}
+}
+
+async function checkPagesStatus() {
+	const token = process.env.GITHUB_ACCESS_TOKEN;
+
+	// todo: instead of hardcoding github link, set repo url in .env
+	const response = await fetch("https://api.github.com/repos/kikidotdirectory/lca_assets/pages/builds/latest", {
+		headers: {
+			Accept: "application/vnd.github+json",
+			Authorization: `Bearer ${token}`,
+			"X-GitHub-Api-Version": "2026-03-10",
+		},
+	});
+	return response.json();
 }

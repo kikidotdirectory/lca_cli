@@ -1,7 +1,6 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { in_dir, out_dir } from "./config.js";
 
 export type Thumbnail = {
 	sku: string;
@@ -10,21 +9,17 @@ export type Thumbnail = {
 	alt: string;
 };
 
-const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"]);
-
 const remoteUrl = "https://kikidotdirectory.github.io/lca_assets/";
 
-export async function makeAllThumbnails(): Promise<Thumbnail[]> {
-	const folders = (await readdir(in_dir, { withFileTypes: true }))
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => entry.name)
-		.sort();
+export async function makeAllThumbnails(filePaths: string[], thumbnailsDir: string): Promise<Thumbnail[]> {
+	await rm(thumbnailsDir, { recursive: true, force: true });
+	await mkdir(thumbnailsDir, { recursive: true });
 
 	// keyed by sku so a sku in multiple folders keeps only the last one
 	const thumbnails = new Map<string, Thumbnail>();
 
-	for (const folder of folders) {
-		for (const thumbnail of await makeThumbnails(path.join(in_dir, folder), "thumbnails")) {
+	for (const path of filePaths) {
+		for (const thumbnail of await makeThumbnails(path, thumbnailsDir, "thumbnails")) {
 			thumbnails.set(thumbnail.sku, thumbnail);
 		}
 	}
@@ -32,14 +27,12 @@ export async function makeAllThumbnails(): Promise<Thumbnail[]> {
 	return [...thumbnails.values()];
 }
 
-async function makeThumbnails(input_folder: string, thumbnailsFolderName: string): Promise<Thumbnail[]> {
-	const thumbnailsDir = path.join(out_dir, thumbnailsFolderName);
-	await mkdir(thumbnailsDir, { recursive: true });
-
-	const files = (await readdir(input_folder))
-		.filter((name) => IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase())) // skips .DS_Store etc.
-		.sort();
-
+async function makeThumbnails(
+	input_folder: string,
+	thumbnailsDir: string,
+	thumbnailsFolderName: string,
+): Promise<Thumbnail[]> {
+	const files = await readdir(input_folder);
 	const thumbnails: Thumbnail[] = [];
 
 	for (const name of files) {
