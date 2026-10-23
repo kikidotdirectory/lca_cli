@@ -41,6 +41,7 @@ export async function waitForPagesBuild(commitSha?: string) {
 		if (isOurBuild && res.status === "built") return;
 		if (isOurBuild && res.status === "errored") throw new Error(`github pages build failed for ${res.commit}`);
 
+		process.stdout.write(`\r  pages: ${isOurBuild ? res.status : "waiting for build to start"} (${i + 1}/30)`);
 		await new Promise((r) => setTimeout(r, 10000)); // wait 10 seconds
 	}
 	throw new Error("timed out waiting for github pages build");

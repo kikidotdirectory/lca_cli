@@ -62,6 +62,8 @@ async function waitForFilesReady(ids: string[]) {
 		}
 
 		pending = stillPending;
+
+		process.stdout.write(`\r  shopify: ${ready.length} ready, ${failed.length} failed, ${pending.length} pending`);
 		if (pending.length) await new Promise((r) => setTimeout(r, 2000)); // wait 2 seconds
 	}
 
