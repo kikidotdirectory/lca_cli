@@ -72,10 +72,9 @@ async function waitForFilesReady(ids: string[]) {
 function chunk(array: Thumbnail[], size: number): Thumbnail[][] {
 	const chunks = [];
 
-	while (array.length > size) {
-		chunks.push(array.splice(0, size));
+	for (let i = 0; i < array.length; i += size) {
+		chunks.push(array.slice(i, i + size));
 	}
-	chunks.push(array);
 	return chunks;
 }
 
