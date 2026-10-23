@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { writeFile } from "node:fs/promises";
 import { createSheetsGateway, login } from "./auth.js";
 import { buildShopifyImport } from "./build-exports.js";
+import { cached } from "./cache.js";
 import {
 	HeaderNotFoundError,
 	NoAccessError,
@@ -12,10 +13,10 @@ import {
 	ParseError,
 	SpreadsheetNotFoundError,
 } from "./errors.js";
-import { uploadThumbnails } from "./fileUpload.js";
 import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
-import { makeAllThumbnails, type Thumbnail } from "./thumbnails.js";
+import type { Thumbnail } from "./thumbnails/build.js";
+import { syncThumbnails } from "./thumbnails/index.js";
 import { splitList } from "./utilities.js";
 
 const program: Command = new Command();
@@ -48,17 +49,24 @@ program
 	.command("build")
 	.description("Import sketches from locations and build outputs for platforms.")
 	.argument("[locations...]", "Locations to import, e.g. `jc` or `nyc,hoboken` (default: all)")
-	.action(async (locationArgs: string[]) => {
+	.option("-r, --refresh", "refresh cache data")
+	.action(async (locationArgs: string[], opts) => {
 		const locations = locationArgs.flatMap(splitList);
+		const spreadsheetId = getSpreadsheetId();
 
-		const gateway = await createSheetsGateway(getSpreadsheetId());
+		const gateway = await createSheetsGateway(spreadsheetId);
 		const selectedSheets = filterSheetsByLocation(await getSelectedSheets(), locations);
-		const sheetContents = await gateway.getSheets(selectedSheets);
+		const sheetContents = await cached(
+			["sheets", spreadsheetId, [...selectedSheets].sort()],
+			10 * 60 * 1000, // 10 min
+			() => gateway.getSheets(selectedSheets),
+			{ refresh: opts.refresh },
+		);
 		const sketches = filterSketchesByType(
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
-		const thumbnails: Thumbnail[] = await makeAllThumbnails();
-		uploadThumbnails(thumbnails);
+
+		const thumbnails: Thumbnail[] = await syncThumbnails();
 
 		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches, thumbnails), { flag: "w+" });
 	});
