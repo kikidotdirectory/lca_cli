@@ -1,6 +1,6 @@
 import { stringify } from "csv/sync";
 import type { ParsedSketch } from "./sheets.js";
-import type { Thumbnail } from "./thumbnails.js";
+import type { Thumbnail } from "./thumbnails/Thumbnail.js";
 import { slugify } from "./utilities.js";
 
 const SMALL_PRICE = 72;

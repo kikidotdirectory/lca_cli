@@ -2,13 +2,7 @@ import type { Dirent } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-
-export type Thumbnail = {
-	sku: string;
-	url: string;
-	fileName: string;
-	alt: string;
-};
+import type { Thumbnail } from "./Thumbnail.js";
 
 const remoteUrl = "https://kikidotdirectory.github.io/lca_assets/";
 
@@ -53,5 +47,6 @@ async function buildThumbnail(
 		fileName: thumbnailName,
 		url: `${remoteUrl}thumbnails/${thumbnailName}`,
 		alt: `${sku} thumbnail`,
+		gid: undefined,
 	});
 }

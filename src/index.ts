@@ -15,8 +15,8 @@ import {
 } from "./errors.js";
 import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
-import type { Thumbnail } from "./thumbnails/build.js";
 import { syncThumbnails } from "./thumbnails/index.js";
+import type { Thumbnail } from "./thumbnails/Thumbnail.js";
 import { splitList } from "./utilities.js";
 
 const program: Command = new Command();

@@ -1,9 +1,10 @@
 import type { Dirent } from "node:fs";
 import { glob, mkdir } from "node:fs/promises";
 import { in_dir, thumbnails_dir } from "../config.js";
-import { buildThumbnails, type Thumbnail } from "./build.js";
+import { buildThumbnails } from "./build.js";
 import { pushAssets, waitForPagesBuild } from "./githubPages.js";
 import { createShopifyFiles } from "./shopifyFiles.js";
+import { type Thumbnail } from "./Thumbnail.js";
 
 export async function syncThumbnails() {
 	const images: Dirent[] = await Array.fromAsync(glob(`${in_dir}/**/*.{jpg,jpeg}`, { withFileTypes: true }));
