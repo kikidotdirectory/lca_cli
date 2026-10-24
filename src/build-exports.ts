@@ -1,6 +1,6 @@
 import { stringify } from "csv/sync";
 import type { ParsedSketch } from "./sheets.js";
-import type { Thumbnail } from "./thumbnails/Thumbnail.js";
+import type { UploadedThumbnail } from "./thumbnails/Thumbnail.js";
 import { slugify } from "./utilities.js";
 
 const SMALL_PRICE = 72;
@@ -16,14 +16,12 @@ const columns = [
 	"Option1 value",
 	"SKU",
 	"Price",
-	thumbnail,
 ];
 
-export function buildShopifyImport(items: ParsedSketch[], thumbnails: Thumbnail[]): string {
+export function buildShopifyImport(items: ParsedSketch[]): string {
 	return stringify(
 		items.flatMap((sketch) => {
 			const handle = slugify(sketch.City) + "/" + slugify(sketch.Subject);
-			const thumbnailUrl = thumbnails.find((t) => t.sku === sketch.SKU)?.url ?? "";
 			return [
 				{
 					"Title": sketch.Subject,
@@ -34,7 +32,6 @@ export function buildShopifyImport(items: ParsedSketch[], thumbnails: Thumbnail[
 					"Option1 value": "Small",
 					"SKU": sketch.SKU,
 					"Price": SMALL_PRICE,
-					"product.metafields.custom.thumbnail": thumbnailUrl,
 				},
 				{
 					"URL handle": handle,

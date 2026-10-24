@@ -16,7 +16,7 @@ import {
 import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
 import { syncThumbnails } from "./thumbnails/index.js";
-import type { Thumbnail } from "./thumbnails/Thumbnail.js";
+import type { UploadedThumbnail } from "./thumbnails/Thumbnail.js";
 import { splitList } from "./utilities.js";
 
 const program: Command = new Command();
@@ -66,10 +66,12 @@ program
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
 
-		const thumbnails: Thumbnail[] = await syncThumbnails();
-
-		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches, thumbnails), { flag: "w+" });
+		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches), { flag: "w+" });
 	});
+
+program
+	.command("thumbnails")
+	.action(async () => await syncThumbnails());
 
 try {
 	await program.parseAsync();

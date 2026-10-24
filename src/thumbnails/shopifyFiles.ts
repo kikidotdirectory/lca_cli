@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { runQuery } from "../shopify.js";
-import type { Thumbnail } from "./Thumbnail.js";
+import type { Thumbnail, UploadedThumbnail } from "./Thumbnail.js";
 
 const fileCreateMutation = `
 mutation fileCreate($files: [FileCreateInput!]!) {
@@ -79,8 +79,9 @@ function chunk(array: Thumbnail[], size: number): Thumbnail[][] {
 	return chunks;
 }
 
-export async function createShopifyFiles(thumbnails: Thumbnail[]) {
+export async function createShopifyFiles(thumbnails: Thumbnail[]): Promise<UploadedThumbnail[]> {
 	const jobs = chunk(thumbnails, 200);
+	const uploaded: UploadedThumbnail[] = [];
 
 	for (const job of jobs) {
 		const created = await runQuery(fileCreateMutation, {
@@ -96,7 +97,11 @@ export async function createShopifyFiles(thumbnails: Thumbnail[]) {
 		const { userErrors } = created.data.fileCreate;
 		if (userErrors.length) throw new Error(JSON.stringify(userErrors));
 
-		const ids = created.data.fileCreate.files.map((f: { id: string }) => f.id);
+		const ids: string[] = created.data.fileCreate.files.map((f: { id: string }) => f.id);
+		if (ids.length !== job.length) throw new Error(`expected ${job.length} files from shopify, got ${ids.length}`);
+
+		// fileCreate returns files in the same order as the input
+		uploaded.push(...job.map((t, i) => ({ ...t, gid: ids[i]! })));
 
 		const { ready, failed, timedOut } = await waitForFilesReady(ids);
 		console.log(`${ready.length} ready, ${failed.length} failed, ${timedOut.length} timed out`);
@@ -106,4 +111,6 @@ export async function createShopifyFiles(thumbnails: Thumbnail[]) {
 			console.error(`Failed (${failed.length}):\n${lines}`);
 		}
 	}
+
+	return uploaded;
 }

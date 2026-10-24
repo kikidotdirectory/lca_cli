@@ -4,6 +4,7 @@ import { in_dir, thumbnails_dir } from "../config.js";
 import { buildThumbnails } from "./build.js";
 import { pushAssets, waitForPagesBuild } from "./githubPages.js";
 import { createShopifyFiles } from "./shopifyFiles.js";
+import { attachThumbnailsToProducts } from "./shopifyProducts.js";
 import { type Thumbnail } from "./Thumbnail.js";
 
 export async function syncThumbnails() {
@@ -12,15 +13,17 @@ export async function syncThumbnails() {
 	console.log(`found ${images.length} images in ${in_dir}`);
 
 	await mkdir(thumbnails_dir, { recursive: true });
-	console.log("[1/3] building thumbnails");
+	console.log("[1/4] building thumbnails");
 	const thumbnails: Thumbnail[] = await buildThumbnails(images, thumbnails_dir);
 
-	console.log("[2/3] pushing assets & waiting for github pages");
+	console.log("[2/4] pushing assets & waiting for github pages");
 	await waitForPagesBuild(await pushAssets());
 
-	console.log("[3/3] creating shopify files");
-	await createShopifyFiles(thumbnails);
+	console.log("[3/4] creating shopify files");
+	const uploaded = await createShopifyFiles(thumbnails);
+
+	console.log("[4/4] attaching thumbnails to products");
+	await attachThumbnailsToProducts(uploaded);
 
 	console.log("finished uploading thumbnails");
-	return thumbnails;
 }
