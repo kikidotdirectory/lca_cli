@@ -15,6 +15,7 @@
 	"scripts": {
 		"build": "tsc && chmod +x bin/index.js",
 		"dev": "pnpm build && tsc --watch --preserveWatchOutput",
+		"dev:log": "pnpm dev > dev.log 2>&1 &",
 		"prepare": "pnpm build",
 		"link:global": "pnpm build && pnpm add -g link:$PWD",
 		"unlink:global": "pnpm remove -g lca_cli",
