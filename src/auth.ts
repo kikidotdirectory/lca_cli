@@ -138,7 +138,7 @@ export async function getAuthenticatedClient(): Promise<OAuth2Client> {
 
 function translate(error: unknown): never {
 	const status = (error as { status?: number }).status;
-	if (status === 401) throw new NotLoggedInError("Session expired, run `lca login`", { cause: error });
+	if (status === 401) throw new NotLoggedInError("Session expired.", { cause: error });
 	if (status === 403) throw new NoAccessError("No access to this spreadsheet.", { cause: error });
 	if (status === 404) throw new SpreadsheetNotFoundError("Spreadsheet not found.", { cause: error });
 	throw error; // unknown: pass through unchanged
