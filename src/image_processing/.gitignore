@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# input files
+*.psd
+
+# Generated images
+out/
+
+# Secrets
+.envrc
+
+# macOS
+.DS_Store

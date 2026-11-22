@@ -1,52 +1,61 @@
-import type { Dirent } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+// Runs src/image_processing/dropbox_build.py, which downloads the PSDs from Dropbox and
+// writes <sku>.jpg (watermarked) and <sku>_thumb.jpg for each into thumbnailsDir.
+
+import { spawn } from "node:child_process";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import sharp from "sharp";
+import { cache_dir, dropboxStatePath, image_processing_dir } from "../config.js";
 import type { Thumbnail } from "./Thumbnail.js";
 
 const remoteUrl = "https://kikidotdirectory.github.io/lca_assets/";
 
-export async function buildThumbnails(files: Dirent[], thumbnailsDir: string): Promise<Thumbnail[]> {
-	await rm(thumbnailsDir, { recursive: true, force: true });
+export async function buildThumbnails(dropboxFolder: string, thumbnailsDir: string): Promise<Thumbnail[]> {
 	await mkdir(thumbnailsDir, { recursive: true });
+	const manifestPath = path.join(cache_dir, "dropbox-manifest.json");
 
-	// keyed by sku so a sku in multiple folders keeps only the last one
-	const thumbnails = new Map<string, Thumbnail>();
+	await runPython("dropbox_build.py", [
+		dropboxFolder,
+		"-o",
+		thumbnailsDir,
+		"--state",
+		dropboxStatePath,
+		"--manifest",
+		manifestPath,
+	]);
 
-	for (const file of files) {
-		const thumbnail = await buildThumbnail(file, thumbnailsDir);
-		if (thumbnail) thumbnails.set(thumbnail.sku, thumbnail);
+	const skus: string[] = JSON.parse(await readFile(manifestPath, "utf8"));
+
+	// drop JPGs left over from PSDs that are no longer in Dropbox
+	const keep = new Set(skus.flatMap((sku) => [`${sku}.jpg`, `${sku}_thumb.jpg`]));
+	for (const file of await readdir(thumbnailsDir)) {
+		if (!keep.has(file)) await rm(path.join(thumbnailsDir, file), { recursive: true });
 	}
 
-	const thumbnailsArray = [...thumbnails.values()];
-	console.log(`built ${thumbnailsArray.length} thumbnails`);
-	return thumbnailsArray;
+	const thumbnails: Thumbnail[] = skus.map((sku) => {
+		const thumbnailName = `${sku}_thumb.jpg`;
+		return {
+			sku,
+			fileName: thumbnailName,
+			url: `${remoteUrl}thumbnails/${thumbnailName}`,
+			alt: `${sku} thumbnail`,
+			gid: undefined,
+		};
+	});
+	console.log(`built ${thumbnails.length} thumbnails`);
+	return thumbnails;
 }
 
-async function buildThumbnail(
-	filePath: Dirent,
-	thumbnailsDir: string,
-): Promise<Thumbnail | void> {
-	const name = filePath.name;
-	const sku = name.split(" ")[0];
-	if (!sku) {
-		console.log(`could not parse ${name}`);
-		return;
-	}
-
-	const img = sharp(path.join(filePath.parentPath, filePath.name)).resize(340, 340, {
-		fit: "inside",
-		withoutEnlargement: true,
-	});
-	const thumbnailName = sku + "_thumbnail.jpeg";
-	const thumbnailPath = path.join(thumbnailsDir, thumbnailName);
-
-	await img.flatten({ background: "#fff" }).jpeg({ quality: 75 }).toFile(thumbnailPath);
-	return ({
-		sku,
-		fileName: thumbnailName,
-		url: `${remoteUrl}thumbnails/${thumbnailName}`,
-		alt: `${sku} thumbnail`,
-		gid: undefined,
+function runPython(script: string, args: string[]): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(
+			"uv",
+			["run", "--project", image_processing_dir, path.join(image_processing_dir, script), ...args],
+			{ stdio: "inherit" },
+		);
+		child.on("error", reject);
+		child.on("exit", (code) => {
+			if (code === 0) resolve();
+			else reject(new Error(`${script} exited with code ${code}`));
+		});
 	});
 }

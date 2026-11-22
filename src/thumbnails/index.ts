@@ -1,6 +1,4 @@
-import type { Dirent } from "node:fs";
-import { glob, mkdir } from "node:fs/promises";
-import { in_dir, thumbnails_dir } from "../config.js";
+import { dropbox_psd_folder, thumbnails_dir } from "../config.js";
 import { buildThumbnails } from "./build.js";
 import { pushAssets, waitForPagesBuild } from "./githubPages.js";
 import { createShopifyFiles } from "./shopifyFiles.js";
@@ -8,13 +6,11 @@ import { attachThumbnailsToProducts } from "./shopifyProducts.js";
 import { type Thumbnail } from "./Thumbnail.js";
 
 export async function syncThumbnails() {
-	const images: Dirent[] = await Array.fromAsync(glob(`${in_dir}/**/*.{jpg,jpeg}`, { withFileTypes: true }));
-	if (images.length === 0) throw console.error("Could not find any (jpg, jpeg) files in " + in_dir);
-	console.log(`found ${images.length} images in ${in_dir}`);
+	if (!dropbox_psd_folder) throw new Error("Set DROPBOX_PSD_FOLDER in .env to the Dropbox folder with the PSDs");
 
-	await mkdir(thumbnails_dir, { recursive: true });
-	console.log("[1/4] building thumbnails");
-	const thumbnails: Thumbnail[] = await buildThumbnails(images, thumbnails_dir);
+	console.log(`[1/4] building thumbnails from Dropbox ${dropbox_psd_folder}`);
+	const thumbnails: Thumbnail[] = await buildThumbnails(dropbox_psd_folder, thumbnails_dir);
+	if (thumbnails.length === 0) throw new Error("No thumbnails were built");
 
 	console.log("[2/4] pushing assets & waiting for github pages");
 	await waitForPagesBuild(await pushAssets());
