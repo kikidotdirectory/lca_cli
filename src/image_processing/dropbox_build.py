@@ -4,7 +4,8 @@ Usage:
     uv run dropbox_build.py /Art/PSDs -o out --state state.json --manifest manifest.json
 
 Needs DROPBOX_APP_KEY and DROPBOX_REFRESH_TOKEN in the environment (see dropbox_auth.py).
-PSDs are grouped by the first word of their filename ("H-BU-01 Empire.psd" -> "H-BU-01");
+The folder is searched recursively, and only PSDs whose first word looks like a SKU
+("H-BU-01", or "JC-LM-15a" for an alternate) are used. PSDs are grouped by the first word of their filename ("H-BU-01 Empire.psd" -> "H-BU-01");
 only the most recently modified PSD per word is converted, and its JPGs are written as
 `<word>.jpg` (watermarked) and `<word>_thumb.jpg`. A word whose PSD hasn't changed since
 the last run (per --state) and whose JPGs still exist is skipped.
@@ -16,6 +17,7 @@ Files that fail to convert are reported on stderr and left out of the manifest.
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 from datetime import datetime
@@ -40,17 +42,28 @@ def connect() -> dropbox.Dropbox:
     return dropbox.Dropbox(app_key=app_key, oauth2_refresh_token=refresh_token)
 
 
+# "H-BU-49", "JC-LM-102", or an alternate sketch with a letter suffix like "JC-LM-15a"
+SKU_PATTERN = re.compile(r"^[A-Za-z]+-[A-Za-z]+-\d+[A-Za-z]?$")
+
+
+def is_sku_named(filename: str) -> bool:
+    return SKU_PATTERN.match(first_word(filename)) is not None
+
+
 def list_psds(dbx: dropbox.Dropbox, folder: str) -> list[FileMetadata]:
+    """Every SKU-named PSD in `folder` and its subfolders."""
     # The SDK is untyped and basedpyright infers these calls return None, hence the
     # cast through `object` to the result type the Dropbox docs specify.
-    res = cast(ListFolderResult, cast(object, dbx.files_list_folder(folder)))  # pyright: ignore[reportUnknownMemberType]
+    res = cast(ListFolderResult, cast(object, dbx.files_list_folder(folder, recursive=True)))  # pyright: ignore[reportUnknownMemberType]
     entries = cast(list[Metadata], res.entries)
     while cast(bool, res.has_more):
         res = cast(ListFolderResult, cast(object, dbx.files_list_folder_continue(res.cursor)))  # pyright: ignore[reportUnknownMemberType]
         entries += cast(list[Metadata], res.entries)
     return [
         e for e in entries
-        if isinstance(e, FileMetadata) and cast(str, e.name).lower().endswith(".psd")
+        if isinstance(e, FileMetadata)
+        and cast(str, e.name).lower().endswith(".psd")
+        and is_sku_named(cast(str, e.name))
     ]
 
 
