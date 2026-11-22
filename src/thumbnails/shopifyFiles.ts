@@ -1,3 +1,5 @@
+// Upload files to Shopify, query for status
+
 import "dotenv/config";
 import { runQuery } from "../shopify.js";
 import type { Thumbnail, UploadedThumbnail } from "./Thumbnail.js";

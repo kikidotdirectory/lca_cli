@@ -1,6 +1,7 @@
 import { type sheets_v4 } from "@googleapis/sheets";
 import { checkbox } from "@inquirer/prompts";
 import fs from "node:fs";
+import path from "node:path";
 
 import { type SheetRows, type SheetValues } from "./auth.js";
 
@@ -16,12 +17,19 @@ export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
 		}
 	}
 
+	// pre-check whatever was chosen last time
+	const previous = new Set((await readSelectedSheets()).map((s) => s.name));
+
 	let selectedSheets;
 	try {
 		selectedSheets = await checkbox(
 			{
 				message: "Select sheets",
-				choices: Object.entries(sheetIdList).map(([name, id]) => ({ name, value: { name, id } })),
+				choices: Object.entries(sheetIdList).map(([name, id]) => ({
+					name,
+					value: { name, id },
+					checked: previous.has(name),
+				})),
 			},
 		);
 	} catch (error) {
@@ -39,23 +47,25 @@ export async function selectSheets(sheetsList: sheets_v4.Schema$Sheet[]) {
 		return;
 	} else {
 		await fs.promises.writeFile(selectedSheetsPath, JSON.stringify(selectedSheets, null, 2));
-		console.log(`Saved ${selectedLength} entries to ./selected-sheets.json`);
+		const shownPath = path.relative(process.cwd(), selectedSheetsPath);
+		console.log(`Saved ${selectedLength} sheets to ${shownPath}`);
 	}
 }
 
-type SelectedSheet = { id: string; name: string };
-export async function getSelectedSheets(): Promise<string[]> {
-	let raw: string;
+type SelectedSheet = { id: number; name: string };
+
+// [] when `lca sheets` has never been run
+async function readSelectedSheets(): Promise<SelectedSheet[]> {
 	try {
-		raw = await fs.promises.readFile(selectedSheetsPath, "utf8");
+		return JSON.parse(await fs.promises.readFile(selectedSheetsPath, "utf8"));
 	} catch (error) {
-		// ENOENT = `lca sheetselect` has never been run
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-			throw new NoSheetsSelectedError("No sheets selected.");
-		}
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 		throw error;
 	}
-	const selected: SelectedSheet[] = JSON.parse(raw);
+}
+
+export async function getSelectedSheets(): Promise<string[]> {
+	const selected = await readSelectedSheets();
 	if (selected.length === 0) {
 		throw new NoSheetsSelectedError("No sheets selected.");
 	}
@@ -156,6 +166,9 @@ export type ParsedSketch = Sketch & {
 	Subject: string;
 };
 
+// Takes a header ond rows to build all the completed sketches. If any are
+// marked completed but missing required fields, they are 'deformed' and will
+// throw a warning for manual review.
 function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetRows) {
 	const completed: ParsedSketch[] = [];
 	const deformed: Sketch[] = [];
@@ -189,6 +202,11 @@ function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetR
 }
 
 type buildSheetsParams = { write?: boolean };
+
+// Completed sketches have a column of Status to row of Completed, which this
+// function finds and returns. Since the input sheets can be messy, it searches
+// for the header row rather than simply taking the first one, throwing an
+// error if it cannot find one.
 export async function getCompletedSketches(
 	sheetValues: SheetValues,
 	params: buildSheetsParams,
@@ -221,6 +239,7 @@ export async function getCompletedSketches(
 		for (const message of skipped) console.warn(`  - ${message}`);
 	}
 
+	// If any rows are marked as status completed but are missing mandatory fields, they are logged as warnings here.
 	if (allDeformed.length > 0) {
 		console.warn(`\nSkipped completed rows missing SKU or Subject:`);
 		for (const { city, sketches } of allDeformed) {

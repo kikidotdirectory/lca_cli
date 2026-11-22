@@ -7,7 +7,7 @@ export async function cached<T>(
 	key: unknown,
 	ttlMs: number,
 	load: () => Promise<T>,
-	{ refresh = false } = {},
+	{ refresh = false, onHit }: { refresh?: boolean; onHit?: (ageMs: number) => void } = {},
 ): Promise<T> {
 	const hash = createHash("sha1").update(JSON.stringify(key)).digest("hex").slice(0, 12);
 	const file = path.join(cache_dir, `api-${hash}.json`);
@@ -15,7 +15,11 @@ export async function cached<T>(
 	if (!refresh) {
 		try {
 			const { savedAt, value } = JSON.parse(await readFile(file, "utf8"));
-			if (Date.now() - savedAt < ttlMs) return value as T;
+			const ageMs = Date.now() - savedAt;
+			if (ageMs < ttlMs) {
+				onHit?.(ageMs);
+				return value as T;
+			}
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
 		}

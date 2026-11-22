@@ -159,13 +159,15 @@ export async function createSheetsGateway(spreadsheetId: string) {
 			const result = await sheetsClient.spreadsheets.get({ spreadsheetId }).catch(translate);
 			return result.data.sheets ?? [];
 		},
+
+		// Fetch the cell values of the named sheets (tabs) in this spreadsheet.
+		// - returns an object of sheet name -> rows with values keyed by the requested name.
 		getSheets: async (sheetNames: string[]): Promise<SheetValues> => {
 			const res = await sheetsClient.spreadsheets.values.batchGet({
 				spreadsheetId,
 				ranges: sheetNames.map(name => `'${name.replace(/'/g, "''")}'`),
-			});
+			}).catch(translate);
 
-			// Key results by the names you passed in; the response keeps request order
 			return Object.fromEntries(
 				(res.data.valueRanges ?? []).map((vr, i) => [sheetNames[i], vr.values ?? []]),
 			);
