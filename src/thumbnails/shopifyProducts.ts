@@ -16,7 +16,7 @@ mutation setThumbnails($metafields: [MetafieldsSetInput!]!) {
 	}
 }`;
 
-async function productIdsBySku(skus: string[]): Promise<Map<string, string>> {
+export async function productIdsBySku(skus: string[]): Promise<Map<string, string>> {
 	const map = new Map<string, string>();
 	for (let i = 0; i < skus.length; i += 50) {
 		const query = skus.slice(i, i + 50).map((s) => `sku:"${s}"`).join(" OR ");

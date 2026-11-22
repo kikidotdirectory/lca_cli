@@ -202,9 +202,6 @@ importers:
       commander:
         specifier: ^15.0.0
         version: 15.0.0
-      csv:
-        specifier: ^6.6.4
-        version: 6.6.4
       dotenv:
         specifier: ^18.0.3
         version: 18.0.3
@@ -810,19 +807,6 @@ packages:
     resolution: {integrity: sha512-z67u4ZhzCL/Tydu1lJARtEZYWbWaN7oYLHbsuzocr6y4N6WZAagG3RQ4FW61V1/0+jImpj293XfrcYnd1qxtPg==}
     engines: {node: '>=22.12.0'}
 
-  csv-generate@4.6.2:
-    resolution: {integrity: sha512-1G69uT4HKxLRL3dH5UlwlEBpHFOh7A9T86XZn6IkCXkb2k5cnk3xhxNpLcYZvoBFpC1SIZTXBPHzNGd16cIp/A==}
-
-  csv-parse@7.0.3:
-    resolution: {integrity: sha512-YFd3QM/yo17vH91L1IOZuvl09zM0zEEtdfTcOCKWcMdM++MNaQSyp09slXyFCLaPXvHstQFx/xC8myiFHSMUvw==}
-
-  csv-stringify@6.9.0:
-    resolution: {integrity: sha512-6b3e29CILFfSQ2nDRuZMRROzQOpPuJ+s8zPB5H7eK5ncXBbFOyVuRLU5Sx/zAUmVri3Ly49GyC8NEme4SVSAbA==}
-
-  csv@6.6.4:
-    resolution: {integrity: sha512-HeLcw5VphIwHTNKljvINW9IT0stYqgZ/2AIcx5ur8DcArOvRxb4INpgDs008UStv8l7dVVJaCB3twWi59SSouA==}
-    engines: {node: '>= 0.1.90'}
-
   data-uri-to-buffer@4.0.1:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
     engines: {node: '>= 12'}
@@ -1079,9 +1063,6 @@ packages:
 
   simple-git@4.0.2:
     resolution: {integrity: sha512-l0sIsv9VrPwovKELFDBOj/lhmIcbMvxBk2B+hRhsMM4/VL3gKtuZvYnBNixVo+N/0HnqQx2cBdLvxnAbygHpqA==}
-
-  stream-transform@3.6.0:
-    resolution: {integrity: sha512-iDtH6HV1MOQ3Ipva+9g/kke1uVLubZlEbGCxbWWlI+Ak++sDRQRxmPZ1iXlmXdLK6kP5fIziUf79GBB7erbppQ==}
 
   tsx@4.23.15:
     resolution: {integrity: sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==}
@@ -1477,19 +1458,6 @@ snapshots:
 
   commander@15.0.0: {}
 
-  csv-generate@4.6.2: {}
-
-  csv-parse@7.0.3: {}
-
-  csv-stringify@6.9.0: {}
-
-  csv@6.6.4:
-    dependencies:
-      csv-generate: 4.6.2
-      csv-parse: 7.0.3
-      csv-stringify: 6.9.0
-      stream-transform: 3.6.0
-
   data-uri-to-buffer@4.0.1: {}
 
   debug@4.4.3:
@@ -1802,8 +1770,6 @@ snapshots:
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
-
-  stream-transform@3.6.0: {}
 
   tsx@4.23.15:
     dependencies:

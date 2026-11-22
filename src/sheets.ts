@@ -172,7 +172,7 @@ function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetR
 		const sketch: Sketch = {
 			_row: i + 1, // Google sheets is 1-indexed
 			City: city,
-			SKU: row[header.values.SKU],
+			SKU: row[header.values.SKU]?.trim(), // stray spaces break SKU lookups in Shopify
 			Subject: row[header.values.Subject],
 			Verified: row[header.values.Verified],
 			Address: row[header.values.Address],

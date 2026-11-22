@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 import "dotenv/config";
 import { Command } from "commander";
-import { writeFile } from "node:fs/promises";
 import { createSheetsGateway, login } from "./auth.js";
-import { buildShopifyImport } from "./build-exports.js";
 import { cached } from "./cache.js";
 import {
 	HeaderNotFoundError,
@@ -15,7 +13,8 @@ import {
 } from "./errors.js";
 import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
-import { syncThumbnails } from "./thumbnails/index.js";
+import { syncProducts } from "./shopifyProducts.js";
+import { syncThumbnails, uploadProductAssets } from "./thumbnails/index.js";
 import type { UploadedThumbnail } from "./thumbnails/Thumbnail.js";
 import { splitList } from "./utilities.js";
 
@@ -47,9 +46,10 @@ program
 // empty list = all, matching filterSheetsByLocation
 program
 	.command("build")
-	.description("Import sketches from locations and build outputs for platforms.")
+	.description("Import sketches from locations and create or update their Shopify products.")
 	.argument("[locations...]", "Locations to import, e.g. `jc` or `nyc,hoboken` (default: all)")
 	.option("-r, --refresh", "refresh cache data")
+	.option("--no-images", "skip building and attaching thumbnails and product images")
 	.action(async (locationArgs: string[], opts) => {
 		const locations = locationArgs.flatMap(splitList);
 		const spreadsheetId = getSpreadsheetId();
@@ -66,7 +66,8 @@ program
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
 
-		await writeFile("dist/shopify-import.csv", buildShopifyImport(sketches), { flag: "w+" });
+		const assets = opts.images ? await uploadProductAssets() : undefined;
+		await syncProducts(sketches, assets);
 	});
 
 program

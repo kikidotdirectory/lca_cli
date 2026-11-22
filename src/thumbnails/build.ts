@@ -31,18 +31,18 @@ export async function buildThumbnails(dropboxFolder: string, thumbnailsDir: stri
 		if (!keep.has(file)) await rm(path.join(thumbnailsDir, file), { recursive: true });
 	}
 
-	const thumbnails: Thumbnail[] = skus.map((sku) => {
-		const thumbnailName = `${sku}_thumb.jpg`;
-		return {
-			sku,
-			fileName: thumbnailName,
-			url: `${remoteUrl}thumbnails/${thumbnailName}`,
-			alt: `${sku} thumbnail`,
-			gid: undefined,
-		};
-	});
+	const thumbnails = skus.map((sku) => asset(sku, `${sku}_thumb.jpg`, `${sku} thumbnail`));
 	console.log(`built ${thumbnails.length} thumbnails`);
 	return thumbnails;
+}
+
+function asset(sku: string, fileName: string, alt: string): Thumbnail {
+	return { sku, fileName, url: `${remoteUrl}thumbnails/${fileName}`, alt, gid: undefined };
+}
+
+// the watermarked full-size <sku>.jpg that dropbox_build.py writes next to each thumbnail
+export function productImageFor(thumbnail: Thumbnail): Thumbnail {
+	return asset(thumbnail.sku, `${thumbnail.sku}.jpg`, thumbnail.sku);
 }
 
 function runPython(script: string, args: string[]): Promise<void> {
