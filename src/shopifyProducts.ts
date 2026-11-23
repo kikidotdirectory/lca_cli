@@ -4,8 +4,14 @@ import type { ProductAssets } from "./thumbnails/index.js";
 import { productIdsBySku } from "./thumbnails/shopifyProducts.js";
 import { slugify } from "./utilities.js";
 
-const SMALL_PRICE = "72.00";
-const LARGE_PRICE = "172.00";
+// SKU suffix and price per variant. The base SKU (Small, Matted) is how existing
+// products are found, so it must not change.
+const VARIANTS = [
+	{ size: "Small", mat: "Matted", suffix: "", price: "72.00" },
+	{ size: "Small", mat: "Unmatted", suffix: "-U", price: "52.00" },
+	{ size: "Large", mat: "Matted", suffix: "-L", price: "172.00" },
+	{ size: "Large", mat: "Unmatted", suffix: "-L-U", price: "152.00" },
+] as const;
 const CATEGORY_NAME = "Home & Garden > Decor > Artwork > Posters, Prints, & Visual Artwork > Prints";
 
 const taxonomySearchQuery = `
@@ -50,7 +56,7 @@ async function findCategoryId(fullName: string): Promise<string> {
 
 // find a collection by exact title, creating it if missing
 async function findOrCreateCollection(title: string): Promise<string> {
-	const res = await runQuery(collectionsByTitleQuery, { query: `title:"${title.replace(/"/g, '\\"')}"` });
+	const res = await runQuery(collectionsByTitleQuery, { query: `title:"${title.replace(/"/g, "\\\"")}"` });
 	const match = (res.data.collections.nodes as { id: string; title: string }[]).find((c) => c.title === title);
 	if (match) return match.id;
 
@@ -72,11 +78,15 @@ function productInput(sketch: ParsedSketch, categoryId: string, collectionId: st
 		title: sketch.Subject,
 		category: categoryId,
 		collections: [collectionId],
-		productOptions: [{ name: "Size", values: [{ name: "Small" }, { name: "Large" }] }],
-		variants: [
-			{ optionValues: [{ optionName: "Size", name: "Small" }], sku: sketch.SKU, price: SMALL_PRICE },
-			{ optionValues: [{ optionName: "Size", name: "Large" }], sku: `${sketch.SKU}-L`, price: LARGE_PRICE },
+		productOptions: [
+			{ name: "Size", values: [{ name: "Small" }, { name: "Large" }] },
+			{ name: "Finish", values: [{ name: "Matted" }, { name: "Unmatted" }] },
 		],
+		variants: VARIANTS.map((v) => ({
+			optionValues: [{ optionName: "Size", name: v.size }, { optionName: "Finish", name: v.mat }],
+			sku: `${sketch.SKU}${v.suffix}`,
+			price: v.price,
+		})),
 	};
 }
 

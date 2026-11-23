@@ -117,11 +117,18 @@ export function filterSketchesByType(sketches: ParsedSketch[], types: string[] =
 	});
 }
 
-const requiredValues = ["SKU", "Subject", "Verified", "Address", "Longitude", "Latitude", "Status"] as const;
+const requiredValues = ["SKU", "Subject", "Status"] as const;
 type RequiredValue = (typeof requiredValues)[number];
 
-// row index of the header row, and the column index of each required header
-type SheetHeader = { _row: number; values: Record<RequiredValue, number> };
+// read when the sheet has them, but a sheet without them is still valid
+const optionalValues = ["Verified", "Address", "Longitude", "Latitude"] as const;
+type OptionalValue = (typeof optionalValues)[number];
+
+// row index of the header row, and the column index of each header found
+type SheetHeader = {
+	_row: number;
+	values: Record<RequiredValue, number> & Partial<Record<OptionalValue, number>>;
+};
 
 function getHeaderIndexes(rows: SheetRows): SheetHeader {
 	const searchLimit = 15; // arbitrary limit to search
@@ -143,7 +150,14 @@ function getHeaderIndexes(rows: SheetRows): SheetHeader {
 			);
 		}
 
-		return { _row: rowIndex, values: values as Record<RequiredValue, number> }; // nothing missing, so every key is set
+		const optional: Partial<Record<OptionalValue, number>> = {};
+		for (const value of optionalValues) {
+			const index = row.indexOf(value);
+			if (index !== -1) optional[value] = index;
+		}
+
+		// nothing required is missing, so every required key is set
+		return { _row: rowIndex, values: { ...(values as Record<RequiredValue, number>), ...optional } };
 	}
 
 	throw new HeaderNotFoundError(`Could not find a header row in the first ${searchLimit} rows.`);
@@ -180,15 +194,16 @@ function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetR
 		if (status !== "Completed") continue;
 
 		// skip rows that already have coordinates
-		if (row[header.values.Latitude] && row[header.values.Longitude]) continue;
+		const { Latitude, Longitude, Verified, Address } = header.values;
+		if (Latitude !== undefined && Longitude !== undefined && row[Latitude] && row[Longitude]) continue;
 
 		const sketch: Sketch = {
 			_row: i + 1, // Google sheets is 1-indexed
 			City: city,
 			SKU: row[header.values.SKU]?.trim(), // stray spaces break SKU lookups in Shopify
 			Subject: row[header.values.Subject],
-			Verified: row[header.values.Verified],
-			Address: row[header.values.Address],
+			Verified: Verified === undefined ? undefined : row[Verified],
+			Address: Address === undefined ? undefined : row[Address],
 			Longitude: undefined,
 			Latitude: undefined,
 		};
