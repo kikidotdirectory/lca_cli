@@ -2,7 +2,7 @@ import { dropbox_psd_folder, thumbnails_dir } from "../config.js";
 import { buildThumbnails, productImageFor } from "./build.js";
 import { pushAssets, waitForPagesBuild } from "./githubPages.js";
 import { createShopifyFiles } from "./shopifyFiles.js";
-import { attachThumbnailsToProducts } from "./shopifyProducts.js";
+import { attachThumbnailsToProducts, productIdsBySku } from "./shopifyProducts.js";
 import type { Thumbnail, UploadedThumbnail } from "./Thumbnail.js";
 
 // Shopify file ids for one sketch's images
@@ -20,8 +20,18 @@ async function buildAndPublish(): Promise<Thumbnail[]> {
 	return thumbnails;
 }
 
+// only thumbnails whose SKU is in `skus`, so files without a product aren't uploaded
+function withProducts(thumbnails: Thumbnail[], skus: Set<string>): Thumbnail[] {
+	const matched = thumbnails.filter((t) => skus.has(t.sku));
+	const skipped = thumbnails.length - matched.length;
+	if (skipped) console.log(`skipping ${skipped} image(s) with no matching product`);
+	return matched;
+}
+
 export async function syncThumbnails() {
-	const thumbnails = await buildAndPublish();
+	const built = await buildAndPublish();
+	const products = await productIdsBySku(built.map((t) => t.sku));
+	const thumbnails = withProducts(built, new Set(products.keys()));
 
 	console.log("creating shopify files");
 	const uploaded = await createShopifyFiles(thumbnails);
@@ -32,9 +42,10 @@ export async function syncThumbnails() {
 	console.log("finished uploading thumbnails");
 }
 
-// builds, publishes and uploads each sketch's thumbnail and watermarked image to Shopify files
-export async function uploadProductAssets(): Promise<Map<string, ProductAssets>> {
-	const thumbnails = await buildAndPublish();
+// builds and publishes every image, then uploads the thumbnail and watermarked image
+// to Shopify files for each SKU in `skus` (the products being exported)
+export async function uploadProductAssets(skus: Iterable<string>): Promise<Map<string, ProductAssets>> {
+	const thumbnails = withProducts(await buildAndPublish(), new Set(skus));
 
 	console.log("creating shopify files");
 	const uploaded = await createShopifyFiles([...thumbnails, ...thumbnails.map(productImageFor)]);

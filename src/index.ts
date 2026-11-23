@@ -95,7 +95,7 @@ program
 			await getCompletedSketches(sheetContents, { write: false }),
 		);
 
-		const assets = opts.images ? await uploadProductAssets() : undefined;
+		const assets = opts.images ? await uploadProductAssets(sketches.map((s) => s.SKU)) : undefined;
 		await syncProducts(sketches, assets);
 	});
 
