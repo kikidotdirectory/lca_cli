@@ -4,6 +4,7 @@ Usage:
     uv run dropbox_build.py /Art/PSDs -o out --state state.json --manifest manifest.json
 
 Needs DROPBOX_APP_KEY and DROPBOX_REFRESH_TOKEN in the environment (see dropbox_auth.py).
+The Dropbox folder argument can be left out if DROPBOX_PSD_FOLDER is set.
 The folder is searched recursively, and only PSDs whose first word looks like a SKU
 ("H-BU-01", or "JC-LM-15a" for an alternate) are used. PSDs are grouped by the first word of their filename ("H-BU-01 Empire.psd" -> "H-BU-01");
 only the most recently modified PSD per word is converted, and its JPGs are written as
@@ -99,12 +100,19 @@ def save_state(path: Path, state: dict[str, str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    _ = parser.add_argument("src", help="Dropbox folder with PSDs, e.g. /Art/PSDs")
+    _ = parser.add_argument(
+        "src",
+        nargs="?",
+        default=os.environ.get("DROPBOX_PSD_FOLDER"),
+        help="Dropbox folder with PSDs, e.g. /Art/PSDs (default: $DROPBOX_PSD_FOLDER)",
+    )
     _ = parser.add_argument("-o", "--out-dir", type=Path, required=True, help="local folder to write JPGs to")
     _ = parser.add_argument("--state", type=Path, required=True, help="JSON file recording converted PSDs")
     _ = parser.add_argument("--manifest", type=Path, required=True, help="JSON file to write built words to")
     _ = parser.add_argument("--force", action="store_true", help="reconvert even unchanged PSDs")
     args = parser.parse_args()
+    if not args.src:
+        parser.error("give the Dropbox folder or set DROPBOX_PSD_FOLDER")
     src, force = cast(str, args.src), cast(bool, args.force)
     out_dir, state_path, manifest_path = cast(Path, args.out_dir), cast(Path, args.state), cast(Path, args.manifest)
 
@@ -124,16 +132,17 @@ def main() -> None:
         for key, psd in chosen.items():
             path = cast(str, psd.path_display)
             content_hash = cast(str, psd.content_hash)
-            word = first_word(cast(str, psd.name))
-            outputs_exist = (out_dir / f"{word}.jpg").is_file() and (out_dir / f"{word}_thumb.jpg").is_file()
+            sku = first_word(cast(str, psd.name))
+            outputs_exist = (out_dir / f"{sku}.jpg").is_file() and (out_dir / f"{sku}_thumb.jpg").is_file()
             if not force and state.get(key) == content_hash and outputs_exist:
                 print(f"  skip     {path} (unchanged)")
-                built.append(word)
+                built.append(sku)
                 continue
 
             print(f"  convert  {path}")
+
             # Save under the first word so the JPGs are named `<word>.jpg` / `<word>_thumb.jpg`.
-            local_psd = Path(tmp) / f"{word}.psd"
+            local_psd = Path(tmp) / f"{sku}.psd"
             try:
                 dbx.files_download_to_file(str(local_psd), cast(str, psd.path_lower))  # pyright: ignore[reportUnknownMemberType]
                 _ = convert_psd_to_jpg(local_psd, out_dir)
@@ -144,7 +153,7 @@ def main() -> None:
             finally:
                 local_psd.unlink(missing_ok=True)  # PSDs are large; don't let them pile up
 
-            built.append(word)
+            built.append(sku)
             state[key] = content_hash
             save_state(state_path, state)
 
