@@ -8,8 +8,9 @@ query variantsBySku($query: String!) {
         }
 }`;
 
-const metafieldsSetMutation = `
-mutation setThumbnails($metafields: [MetafieldsSetInput!]!) {
+// sets only the metafields passed in; a product's other metafields are left as they are
+export const metafieldsSetMutation = `
+mutation setMetafields($metafields: [MetafieldsSetInput!]!) {
 	metafieldsSet(metafields: $metafields) {
 		metafields { id }
 		userErrors { field message code }

@@ -38,8 +38,8 @@ program
 Workflow:
   1. lca login            sign in to Google
   2. lca sheets           choose which location sheets to use
-  3. lca export [locs]    create/update Shopify products with their images
-                          (--no-images to skip Dropbox and thumbnails)
+  3. lca export [locs]    create/update Shopify products
+                          (--images to also build and attach their images)
   4. lca thumbnails sync  rebuild thumbnails and attach them to existing products`,
 	);
 
@@ -71,7 +71,7 @@ program
 	.description("Read completed sketches from the selected sheets and create or update their Shopify products.")
 	.argument("[locations...]", "Locations to import, e.g. `jc` or `nyc,hoboken` (default: all)")
 	.option("-r, --refresh", "refresh cache data")
-	.option("--no-images", "skip building and attaching thumbnails and product images")
+	.option("-i, --images", "also build and attach thumbnails and product images")
 	.option("-d, --dry-run", "show which products would be created or updated, without writing to Shopify or building images")
 	.action(async (locationArgs: string[], opts) => {
 		const spreadsheetId = getSpreadsheetId();
@@ -99,7 +99,7 @@ program
 
 		// building assets pushes to GitHub and uploads to Shopify, so a dry run skips it
 		const assets = opts.images && !opts.dryRun ? await uploadProductAssets(sketches.map((s) => s.SKU)) : undefined;
-		await updateProducts(sketches, { assets, dryRun: opts.dryRun, previewImages: opts.images });
+		await updateProducts(sketches, { assets, dryRun: opts.dryRun });
 	});
 
 const thumbnails = program

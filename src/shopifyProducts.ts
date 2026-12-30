@@ -2,7 +2,7 @@ import { styleText } from "node:util";
 import type { ParsedSketch } from "./sheets.js";
 import { runQuery } from "./shopify.js";
 import type { ProductAssets } from "./thumbnails/index.js";
-import { productIdsBySku } from "./thumbnails/shopifyProducts.js";
+import { metafieldsSetMutation, productIdsBySku } from "./thumbnails/shopifyProducts.js";
 import { slugify } from "./utilities.js";
 
 // SKU suffix and price per variant. The base SKU (11×14" Matted) is how existing
@@ -119,9 +119,6 @@ function productInput(sketch: ParsedSketch, categoryId: string, assets?: Product
 			files: [{ id: assets.image, alt: sketch.Subject }],
 			metafields: [
 				{ namespace: "custom", key: "thumbnail", type: "file_reference", value: assets.thumbnail },
-				...(sketch.Out === undefined
-					? []
-					: [{ namespace: "custom", key: "omit_from_featured", type: "boolean", value: String(sketch.Out) }]),
 			],
 		}),
 		title: sketch.Subject,
@@ -145,7 +142,6 @@ function describeChanges(
 	current: CurrentProduct,
 	sketch: ParsedSketch,
 	input: ProductInput,
-	withImages: boolean,
 ): string[] {
 	const changes: string[] = [];
 	const compare = (label: string, from: string, to: string) => {
@@ -191,8 +187,8 @@ function describeChanges(
 		changes.push(`add tag: ${sketch.City}`);
 	}
 
-	// productInput only sends this along with images
-	if (withImages && sketch.Out !== undefined) {
+	// Sheets without an Out column leave the metafield alone
+	if (sketch.Out !== undefined) {
 		compare("omit_from_featured", current.omitFromFeatured?.value ?? "none", String(sketch.Out));
 	}
 	return changes;
@@ -220,6 +216,21 @@ async function upsertProduct(
 	const tagged = await runQuery(tagsAddMutation, { id: product.id, tags: [sketch.City] });
 	const tagErrors = tagged.data.tagsAdd.userErrors;
 	if (tagErrors.length) throw new Error(`tagsAdd "${sketch.City}": ${JSON.stringify(tagErrors)}`);
+
+	// Set omit_from_featured on its own, since productSet could drop metafields left out of its list
+	if (sketch.Out !== undefined) {
+		const set = await runQuery(metafieldsSetMutation, {
+			metafields: [{
+				ownerId: product.id,
+				namespace: "custom",
+				key: "omit_from_featured",
+				type: "boolean",
+				value: String(sketch.Out),
+			}],
+		});
+		const metafieldErrors = set.data.metafieldsSet.userErrors;
+		if (metafieldErrors.length) throw new Error(`omit_from_featured: ${JSON.stringify(metafieldErrors)}`);
+	}
 }
 
 type UpdateProductsOptions = {
@@ -227,13 +238,11 @@ type UpdateProductsOptions = {
 	assets?: Map<string, ProductAssets> | undefined;
 	/** log what would change without writing to Shopify */
 	dryRun?: boolean | undefined;
-	/** dry run only: whether the real export would include images, which it can't tell from `assets` */
-	previewImages?: boolean | undefined;
 };
 
 export async function updateProducts(
 	sketches: ParsedSketch[],
-	{ assets = new Map(), dryRun = false, previewImages = false }: UpdateProductsOptions = {},
+	{ assets = new Map(), dryRun = false }: UpdateProductsOptions = {},
 ) {
 	// Verify the ID for Shopify's product type taxonomy
 	const categoryId = await findCategoryId(CATEGORY_NAME);
@@ -262,9 +271,7 @@ export async function updateProducts(
 			const input = productInput(sketch, categoryId, productAssets);
 
 			// Compare it with the current product, and skip it if nothing would change
-			const changes = current
-				? describeChanges(current, sketch, input, dryRun ? previewImages : productAssets !== undefined)
-				: [];
+			const changes = current ? describeChanges(current, sketch, input) : [];
 			if (current && changes.length === 0 && !productAssets) {
 				unchanged++;
 				continue;
