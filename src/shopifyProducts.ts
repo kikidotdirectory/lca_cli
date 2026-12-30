@@ -4,14 +4,17 @@ import type { ProductAssets } from "./thumbnails/index.js";
 import { productIdsBySku } from "./thumbnails/shopifyProducts.js";
 import { slugify } from "./utilities.js";
 
-// SKU suffix and price per variant. The base SKU (Small, Matted) is how existing
+// SKU suffix and price per variant. The base SKU (11×14" Matted) is how existing
 // products are found, so it must not change.
 const VARIANTS = [
-	{ size: "Small", mat: "Matted", suffix: "", price: "72.00" },
-	{ size: "Small", mat: "Unmatted", suffix: "-U", price: "52.00" },
-	{ size: "Large", mat: "Matted", suffix: "-L", price: "172.00" },
-	{ size: "Large", mat: "Unmatted", suffix: "-L-U", price: "152.00" },
+	{ finish: "Print only", dimensions: [8.5, 11], suffix: "-S_U", price: "52.00" },
+	{ finish: "Print only", dimensions: [13, 17], suffix: "-L_U", price: "152.00" },
+	{ finish: "Print only", dimensions: [17, 22], suffix: "-XL_U", price: "192.00" },
+
+	{ finish: "Matted", dimensions: [11, 14], suffix: "", price: "72.00" },
+	{ finish: "Matted", dimensions: [18, 24], suffix: "-L_M", price: "172.00" },
 ] as const;
+
 const CATEGORY_NAME = "Home & Garden > Decor > Artwork > Posters, Prints, & Visual Artwork > Prints";
 
 const taxonomySearchQuery = `
@@ -23,17 +26,10 @@ query taxonomySearch($search: String!) {
 	}
 }`;
 
-const collectionsByTitleQuery = `
-query collectionsByTitle($query: String!) {
-	collections(first: 50, query: $query) {
-		nodes { id title }
-	}
-}`;
-
-const collectionCreateMutation = `
-mutation createCollection($collection: CollectionCreateInput!) {
-	collectionCreate(collection: $collection) {
-		collection { id }
+// adds to the product's tags; setting `tags` in productSet would replace them all
+const tagsAddMutation = `
+mutation addTags($id: ID!, $tags: [String!]!) {
+	tagsAdd(id: $id, tags: $tags) {
 		userErrors { field message }
 	}
 }`;
@@ -46,6 +42,29 @@ mutation upsertProduct($identifier: ProductSetIdentifiers, $input: ProductSetInp
 	}
 }`;
 
+function dimensionsToString(dimensions: readonly [number, number]): string {
+	return dimensions[0] + "×" + dimensions[1] + "\"";
+}
+
+type Variant = (typeof VARIANTS)[number];
+
+function variantOptions(variant: Variant) {
+	return [
+		{ optionName: "Finish", name: variant.finish },
+		{ optionName: "Dimensions", name: dimensionsToString(variant.dimensions) },
+	];
+}
+
+// collects each option's distinct values, in the order the variants list them
+function buildProductOptions(variants: readonly Variant[]) {
+	const options = new Map<string, Set<string>>();
+	for (const { optionName, name } of variants.flatMap(variantOptions)) {
+		if (!options.has(optionName)) options.set(optionName, new Set());
+		options.get(optionName)!.add(name);
+	}
+	return [...options].map(([name, values]) => ({ name, values: [...values].map((value) => ({ name: value })) }));
+}
+
 async function findCategoryId(fullName: string): Promise<string> {
 	const leaf = fullName.split(" > ").at(-1)!;
 	const res = await runQuery(taxonomySearchQuery, { search: leaf });
@@ -54,20 +73,7 @@ async function findCategoryId(fullName: string): Promise<string> {
 	return match.id;
 }
 
-// find a collection by exact title, creating it if missing
-async function findOrCreateCollection(title: string): Promise<string> {
-	const res = await runQuery(collectionsByTitleQuery, { query: `title:"${title.replace(/"/g, "\\\"")}"` });
-	const match = (res.data.collections.nodes as { id: string; title: string }[]).find((c) => c.title === title);
-	if (match) return match.id;
-
-	const created = await runQuery(collectionCreateMutation, { collection: { title } });
-	const { userErrors, collection } = created.data.collectionCreate;
-	if (userErrors.length) throw new Error(`collectionCreate "${title}": ${JSON.stringify(userErrors)}`);
-	console.log(`  created collection "${title}"`);
-	return collection.id;
-}
-
-function productInput(sketch: ParsedSketch, categoryId: string, collectionId: string, assets?: ProductAssets) {
+function productInput(sketch: ParsedSketch, categoryId: string, assets?: ProductAssets) {
 	return {
 		// without assets, omit both fields so existing media and thumbnail are left as they are.
 		// with assets, `files` replaces the product's whole media list.
@@ -77,13 +83,9 @@ function productInput(sketch: ParsedSketch, categoryId: string, collectionId: st
 		}),
 		title: sketch.Subject,
 		category: categoryId,
-		collections: [collectionId],
-		productOptions: [
-			{ name: "Size", values: [{ name: "Small" }, { name: "Large" }] },
-			{ name: "Finish", values: [{ name: "Matted" }, { name: "Unmatted" }] },
-		],
+		productOptions: buildProductOptions(VARIANTS),
 		variants: VARIANTS.map((v) => ({
-			optionValues: [{ optionName: "Size", name: v.size }, { optionName: "Finish", name: v.mat }],
+			optionValues: variantOptions(v),
 			sku: `${sketch.SKU}${v.suffix}`,
 			price: v.price,
 		})),
@@ -91,12 +93,11 @@ function productInput(sketch: ParsedSketch, categoryId: string, collectionId: st
 }
 
 // creates or updates one product per sketch. Existing products are matched by the
-// small variant's SKU, so products from earlier CSV imports are updated in place.
+// base SKU (11×14" Matted), so products from earlier CSV imports are updated in place.
 // `assets` maps SKU -> uploaded images; sketches without an entry keep their current media.
 export async function syncProducts(sketches: ParsedSketch[], assets = new Map<string, ProductAssets>()) {
 	const categoryId = await findCategoryId(CATEGORY_NAME);
 	const existing = await productIdsBySku(sketches.map((s) => s.SKU));
-	const collections = new Map<string, string>();
 
 	let created = 0, updated = 0;
 	const failed: { sku: string; error: string }[] = [];
@@ -104,17 +105,20 @@ export async function syncProducts(sketches: ParsedSketch[], assets = new Map<st
 	for (const [i, sketch] of sketches.entries()) {
 		process.stdout.write(`\r  shopify: ${i + 1}/${sketches.length}`);
 		try {
-			if (!collections.has(sketch.City)) collections.set(sketch.City, await findOrCreateCollection(sketch.City));
-
 			const existingId = existing.get(sketch.SKU);
-			const input = productInput(sketch, categoryId, collections.get(sketch.City)!, assets.get(sketch.SKU));
+			const input = productInput(sketch, categoryId, assets.get(sketch.SKU));
 			const res = await runQuery(productSetMutation, {
 				identifier: existingId ? { id: existingId } : undefined,
 				input: existingId ? input : { ...input, handle: `${slugify(sketch.City)}-${slugify(sketch.Subject)}` },
 			});
 
-			const { userErrors } = res.data.productSet;
+			const { userErrors, product } = res.data.productSet;
 			if (userErrors.length) throw new Error(JSON.stringify(userErrors));
+
+			const tagged = await runQuery(tagsAddMutation, { id: product.id, tags: [sketch.City] });
+			const tagErrors = tagged.data.tagsAdd.userErrors;
+			if (tagErrors.length) throw new Error(`tagsAdd "${sketch.City}": ${JSON.stringify(tagErrors)}`);
+
 			existingId ? updated++ : created++;
 		} catch (error) {
 			failed.push({ sku: sketch.SKU, error: (error as Error).message });
