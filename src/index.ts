@@ -16,9 +16,9 @@ import {
 	ParseError,
 	SpreadsheetNotFoundError,
 } from "./errors.js";
-import { filterSheetsByLocation, filterSketchesByType, getCompletedSketches, getSelectedSheets } from "./sheets.js";
+import { filterSheetsByLocation, getCompletedSketches, getSelectedSheets } from "./sheets.js";
 import { selectSheets } from "./sheets.js";
-import { syncProducts } from "./shopifyProducts.js";
+import { updateProducts } from "./shopifyProducts.js";
 import { syncThumbnails, uploadProductAssets } from "./thumbnails/index.js";
 import type { UploadedThumbnail } from "./thumbnails/Thumbnail.js";
 import { formatAge, splitList } from "./utilities.js";
@@ -72,11 +72,14 @@ program
 	.argument("[locations...]", "Locations to import, e.g. `jc` or `nyc,hoboken` (default: all)")
 	.option("-r, --refresh", "refresh cache data")
 	.option("--no-images", "skip building and attaching thumbnails and product images")
+	.option("-d, --dry-run", "show which products would be created or updated, without writing to Shopify or building images")
 	.action(async (locationArgs: string[], opts) => {
-		const locations = locationArgs.flatMap(splitList);
 		const spreadsheetId = getSpreadsheetId();
 
-		// Wait for the list of sheets from the Google Sheets API
+		// locations are first selected with `lca select` and then saved in a json, which this fetches from.
+		const locations = locationArgs.flatMap(splitList);
+
+		// get contents from the Sheets API or cache.
 		const gateway = await createSheetsGateway(spreadsheetId);
 		const selectedSheets = filterSheetsByLocation(await getSelectedSheets(), locations);
 		const sheetContents = await cached(
@@ -91,12 +94,12 @@ program
 					),
 			},
 		);
-		const sketches = filterSketchesByType(
-			await getCompletedSketches(sheetContents, { write: false }),
-		);
 
-		const assets = opts.images ? await uploadProductAssets(sketches.map((s) => s.SKU)) : undefined;
-		await syncProducts(sketches, assets);
+		const sketches = await getCompletedSketches(sheetContents, { write: false });
+
+		// building assets pushes to GitHub and uploads to Shopify, so a dry run skips it
+		const assets = opts.images && !opts.dryRun ? await uploadProductAssets(sketches.map((s) => s.SKU)) : undefined;
+		await updateProducts(sketches, assets, { dryRun: opts.dryRun });
 	});
 
 const thumbnails = program
@@ -106,7 +109,8 @@ const thumbnails = program
 thumbnails
 	.command("sync", { isDefault: true }) // bare `lca thumbnails` still runs sync
 	.description("Build thumbnails from the Dropbox PSDs, publish them, and attach them to Shopify products.")
-	.action(async () => await syncThumbnails());
+	.option("-d, --dry-run", "build thumbnails locally and show what would be attached, without publishing")
+	.action(async (opts) => await syncThumbnails({ dryRun: opts.dryRun }));
 
 try {
 	await program.parseAsync();

@@ -1,5 +1,5 @@
 import { runQuery } from "../shopify.js";
-import type { UploadedThumbnail } from "./Thumbnail.js";
+import type { Thumbnail, UploadedThumbnail } from "./Thumbnail.js";
 
 const variantsBySkuQuery = `
 query variantsBySku($query: String!) {
@@ -24,6 +24,18 @@ export async function productIdsBySku(skus: string[]): Promise<Map<string, strin
 		for (const v of res.data.productVariants.nodes) map.set(v.sku, v.product.id);
 	}
 	return map;
+}
+
+// logs what attachThumbnailsToProducts would change, without writing. Takes thumbnails that
+// haven't been uploaded, since a dry run has no Shopify file ids.
+export async function previewThumbnailAttachments(thumbnails: Thumbnail[]) {
+	const products = await productIdsBySku(thumbnails.map((t) => t.sku));
+	const matched = thumbnails.filter((t) => products.has(t.sku));
+	const missing = thumbnails.filter((t) => !products.has(t.sku));
+
+	for (const t of matched) console.log(`  would attach ${t.fileName} to ${products.get(t.sku)}`);
+	if (missing.length) console.warn(`no product found for: ${missing.map((t) => t.sku).join(", ")}`);
+	console.log(`dry run: ${matched.length} thumbnail(s) would be attached, nothing was uploaded`);
 }
 
 export async function attachThumbnailsToProducts(thumbnails: UploadedThumbnail[]) {

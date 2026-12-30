@@ -121,7 +121,7 @@ const requiredValues = ["SKU", "Subject", "Status"] as const;
 type RequiredValue = (typeof requiredValues)[number];
 
 // read when the sheet has them, but a sheet without them is still valid
-const optionalValues = ["Verified", "Address", "Longitude", "Latitude"] as const;
+const optionalValues = ["Verified", "Address", "Out", "Longitude", "Latitude"] as const;
 type OptionalValue = (typeof optionalValues)[number];
 
 // row index of the header row, and the column index of each header found
@@ -166,6 +166,7 @@ function getHeaderIndexes(rows: SheetRows): SheetHeader {
 export type Sketch = {
 	_row: number;
 	City: string;
+	Out: boolean | undefined; // undefined when the sheet has no Out column
 	SKU: string | undefined;
 	Subject: string | undefined; // sheet name
 	Verified: string | undefined;
@@ -194,7 +195,7 @@ function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetR
 		if (status !== "Completed") continue;
 
 		// skip rows that already have coordinates
-		const { Latitude, Longitude, Verified, Address } = header.values;
+		const { Latitude, Longitude, Verified, Address, Out } = header.values;
 		if (Latitude !== undefined && Longitude !== undefined && row[Latitude] && row[Longitude]) continue;
 
 		const sketch: Sketch = {
@@ -202,6 +203,7 @@ function filterCompletedSketches(city: string, header: SheetHeader, rows: SheetR
 			City: city,
 			SKU: row[header.values.SKU]?.trim(), // stray spaces break SKU lookups in Shopify
 			Subject: row[header.values.Subject],
+			Out: Out === undefined ? undefined : row[Out]?.trim().toUpperCase() === "TRUE", // the API returns checkboxes as strings
 			Verified: Verified === undefined ? undefined : row[Verified],
 			Address: Address === undefined ? undefined : row[Address],
 			Longitude: undefined,

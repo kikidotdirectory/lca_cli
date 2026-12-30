@@ -65,6 +65,7 @@ function buildProductOptions(variants: readonly Variant[]) {
 	return [...options].map(([name, values]) => ({ name, values: [...values].map((value) => ({ name: value })) }));
 }
 
+// get Shopify's id for the taxonomy category
 async function findCategoryId(fullName: string): Promise<string> {
 	const leaf = fullName.split(" > ").at(-1)!;
 	const res = await runQuery(taxonomySearchQuery, { search: leaf });
@@ -79,7 +80,12 @@ function productInput(sketch: ParsedSketch, categoryId: string, assets?: Product
 		// with assets, `files` replaces the product's whole media list.
 		...(assets && {
 			files: [{ id: assets.image, alt: sketch.Subject }],
-			metafields: [{ namespace: "custom", key: "thumbnail", type: "file_reference", value: assets.thumbnail }],
+			metafields: [
+				{ namespace: "custom", key: "thumbnail", type: "file_reference", value: assets.thumbnail },
+				...(sketch.Out === undefined
+					? []
+					: [{ namespace: "custom", key: "omit_from_featured", type: "boolean", value: String(sketch.Out) }]),
+			],
 		}),
 		title: sketch.Subject,
 		category: categoryId,
@@ -95,34 +101,53 @@ function productInput(sketch: ParsedSketch, categoryId: string, assets?: Product
 // creates or updates one product per sketch. Existing products are matched by the
 // base SKU (11×14" Matted), so products from earlier CSV imports are updated in place.
 // `assets` maps SKU -> uploaded images; sketches without an entry keep their current media.
-export async function syncProducts(sketches: ParsedSketch[], assets = new Map<string, ProductAssets>()) {
+export async function updateProducts(
+	sketches: ParsedSketch[],
+	assets = new Map<string, ProductAssets>(),
+	{ dryRun = false }: { dryRun?: boolean } = {},
+) {
+	// Verify the ID for Shopify's product type taxonomy
 	const categoryId = await findCategoryId(CATEGORY_NAME);
+
+	// Poll Shopify's API to check which products are already in its system.
 	const existing = await productIdsBySku(sketches.map((s) => s.SKU));
 
 	let created = 0, updated = 0;
 	const failed: { sku: string; error: string }[] = [];
 
 	for (const [i, sketch] of sketches.entries()) {
-		process.stdout.write(`\r  shopify: ${i + 1}/${sketches.length}`);
+		if (!dryRun) process.stdout.write(`\r  shopify: ${i + 1}/${sketches.length}`);
 		try {
 			const existingId = existing.get(sketch.SKU);
 			const input = productInput(sketch, categoryId, assets.get(sketch.SKU));
-			const res = await runQuery(productSetMutation, {
-				identifier: existingId ? { id: existingId } : undefined,
-				input: existingId ? input : { ...input, handle: `${slugify(sketch.City)}-${slugify(sketch.Subject)}` },
-			});
+			if (dryRun) {
+				console.log(`  would ${existingId ? `update ${existingId}` : "create"}: ${sketch.SKU} ${sketch.Subject}`);
+			} else {
+				const res = await runQuery(productSetMutation, {
+					identifier: existingId
+						? { id: existingId }
+						: undefined,
+					input: existingId
+						? input
+						: { ...input, handle: `${slugify(sketch.City)}-${slugify(sketch.Subject)}` },
+				});
+				const { userErrors, product } = res.data.productSet;
+				if (userErrors.length) throw new Error(JSON.stringify(userErrors));
 
-			const { userErrors, product } = res.data.productSet;
-			if (userErrors.length) throw new Error(JSON.stringify(userErrors));
-
-			const tagged = await runQuery(tagsAddMutation, { id: product.id, tags: [sketch.City] });
-			const tagErrors = tagged.data.tagsAdd.userErrors;
-			if (tagErrors.length) throw new Error(`tagsAdd "${sketch.City}": ${JSON.stringify(tagErrors)}`);
-
+				const tagged = await runQuery(tagsAddMutation, { id: product.id, tags: [sketch.City] });
+				const tagErrors = tagged.data.tagsAdd.userErrors;
+				if (tagErrors.length) throw new Error(`tagsAdd "${sketch.City}": ${JSON.stringify(tagErrors)}`);
+			}
 			existingId ? updated++ : created++;
 		} catch (error) {
 			failed.push({ sku: sketch.SKU, error: (error as Error).message });
 		}
+	}
+
+	if (dryRun) {
+		console.log(`dry run: ${created} would be created, ${updated} would be updated, nothing was written`);
+		if (failed.length) console.error(failed.map((f) => `  ${f.sku}: ${f.error}`).join("\n"));
+		return;
 	}
 
 	const withoutImages = sketches.filter((s) => !assets.has(s.SKU)).length;
