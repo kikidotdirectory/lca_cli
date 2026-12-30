@@ -1,3 +1,4 @@
+import { styleText } from "node:util";
 import type { ParsedSketch } from "./sheets.js";
 import { runQuery } from "./shopify.js";
 import type { ProductAssets } from "./thumbnails/index.js";
@@ -115,8 +116,14 @@ export async function updateProducts(
 	let created = 0, updated = 0;
 	const failed: { sku: string; error: string }[] = [];
 
+	console.log("");
+
 	for (const [i, sketch] of sketches.entries()) {
-		if (!dryRun) process.stdout.write(`\r  shopify: ${i + 1}/${sketches.length}`);
+		// Log the current item
+		const progress = styleText("dim", `[${i + 1}/${sketches.length}]`);
+		const currSketch = `${styleText("cyan", sketch.SKU)} ${styleText("bold", sketch.Subject)}`;
+		console.log(`${progress} ${currSketch}`);
+
 		try {
 			const existingId = existing.get(sketch.SKU);
 			const input = productInput(sketch, categoryId, assets.get(sketch.SKU));
@@ -142,6 +149,7 @@ export async function updateProducts(
 		} catch (error) {
 			failed.push({ sku: sketch.SKU, error: (error as Error).message });
 		}
+		console.log("");
 	}
 
 	if (dryRun) {
