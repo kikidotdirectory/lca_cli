@@ -99,13 +99,18 @@ function productInput(sketch: ParsedSketch, categoryId: string, assets?: Product
 	};
 }
 
+type UpdateProductsOptions = {
+	/** SKU -> uploaded images; sketches without an entry keep their current media */
+	assets?: Map<string, ProductAssets> | undefined;
+	/** log what would change without writing to Shopify */
+	dryRun?: boolean | undefined;
+};
+
 // creates or updates one product per sketch. Existing products are matched by the
 // base SKU (11×14" Matted), so products from earlier CSV imports are updated in place.
-// `assets` maps SKU -> uploaded images; sketches without an entry keep their current media.
 export async function updateProducts(
 	sketches: ParsedSketch[],
-	assets = new Map<string, ProductAssets>(),
-	{ dryRun = false }: { dryRun?: boolean } = {},
+	{ assets = new Map(), dryRun = false }: UpdateProductsOptions = {},
 ) {
 	// Verify the ID for Shopify's product type taxonomy
 	const categoryId = await findCategoryId(CATEGORY_NAME);
@@ -125,8 +130,9 @@ export async function updateProducts(
 		console.log(`${progress} ${currSketch}`);
 
 		try {
-			const existingId = existing.get(sketch.SKU);
+			const existingId: string | undefined = existing.get(sketch.SKU); // Is this already in Shopify?
 			const input = productInput(sketch, categoryId, assets.get(sketch.SKU));
+
 			if (dryRun) {
 				console.log(`  would ${existingId ? `update ${existingId}` : "create"}: ${sketch.SKU} ${sketch.Subject}`);
 			} else {
@@ -149,6 +155,7 @@ export async function updateProducts(
 		} catch (error) {
 			failed.push({ sku: sketch.SKU, error: (error as Error).message });
 		}
+
 		console.log("");
 	}
 

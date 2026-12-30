@@ -99,7 +99,7 @@ program
 
 		// building assets pushes to GitHub and uploads to Shopify, so a dry run skips it
 		const assets = opts.images && !opts.dryRun ? await uploadProductAssets(sketches.map((s) => s.SKU)) : undefined;
-		await updateProducts(sketches, assets, { dryRun: opts.dryRun });
+		await updateProducts(sketches, { assets, dryRun: opts.dryRun });
 	});
 
 const thumbnails = program
