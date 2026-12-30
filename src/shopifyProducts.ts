@@ -27,6 +27,22 @@ query taxonomySearch($search: String!) {
 	}
 }`;
 
+// 10 variants is more than we sell, so leftover ones show up too
+const currentProductsQuery = `
+query currentProducts($ids: [ID!]!) {
+	nodes(ids: $ids) {
+		... on Product {
+			id
+			title
+			tags
+			category { id fullName }
+			options { name optionValues { name } }
+			variants(first: 10) { nodes { sku price selectedOptions { name value } } }
+			omitFromFeatured: metafield(namespace: "custom", key: "omit_from_featured") { value }
+		}
+	}
+}`;
+
 // adds to the product's tags; setting `tags` in productSet would replace them all
 const tagsAddMutation = `
 mutation addTags($id: ID!, $tags: [String!]!) {
@@ -75,6 +91,26 @@ async function findCategoryId(fullName: string): Promise<string> {
 	return match.id;
 }
 
+type CurrentProduct = {
+	id: string;
+	title: string;
+	tags: string[];
+	category: { id: string; fullName: string } | null;
+	options: { name: string; optionValues: { name: string }[] }[];
+	variants: { nodes: { sku: string | null; price: string; selectedOptions: { name: string; value: string }[] }[] };
+	omitFromFeatured: { value: string } | null;
+};
+
+// product id -> the values in Shopify now
+async function currentProductsById(ids: string[]): Promise<Map<string, CurrentProduct>> {
+	const map = new Map<string, CurrentProduct>();
+	for (let i = 0; i < ids.length; i += 25) {
+		const res = await runQuery(currentProductsQuery, { ids: ids.slice(i, i + 25) });
+		for (const p of res.data.nodes) if (p) map.set(p.id, p);
+	}
+	return map;
+}
+
 function productInput(sketch: ParsedSketch, categoryId: string, assets?: ProductAssets) {
 	return {
 		// without assets, omit both fields so existing media and thumbnail are left as they are.
@@ -99,18 +135,105 @@ function productInput(sketch: ParsedSketch, categoryId: string, assets?: Product
 	};
 }
 
+type ProductInput = ReturnType<typeof productInput>;
+
+const formatOptions = (options: { name: string; values: { name: string }[] }[]) =>
+	options.map((o) => `${o.name} (${o.values.map((v) => v.name).join(", ")})`).join(", ");
+
+// Describes metafield changes in products
+function describeChanges(
+	current: CurrentProduct,
+	sketch: ParsedSketch,
+	input: ProductInput,
+	withImages: boolean,
+): string[] {
+	const changes: string[] = [];
+	const compare = (label: string, from: string, to: string) => {
+		if (from !== to) changes.push(`${label}: ${from} → ${to}`);
+	};
+
+	// Compare the product's own fields
+	compare("title", current.title, input.title.trim());
+	if (current.category?.id !== input.category) {
+		changes.push(`category: ${current.category?.fullName ?? "none"} → ${CATEGORY_NAME}`);
+	}
+	compare(
+		"options",
+		formatOptions(current.options.map((o) => ({ name: o.name, values: o.optionValues }))),
+		formatOptions(input.productOptions),
+	);
+
+	// Compare each variant, matched by SKU
+	const currentVariants = new Map(current.variants.nodes.map((v) => [v.sku, v]));
+	for (const variant of input.variants) {
+		const existing = currentVariants.get(variant.sku);
+		if (!existing) {
+			changes.push(`add variant: ${variant.sku}`);
+			continue;
+		}
+		if (Number(existing.price) !== Number(variant.price)) {
+			changes.push(`price (${variant.sku}): ${existing.price} → ${variant.price}`);
+		}
+		compare(
+			`variant (${variant.sku})`,
+			existing.selectedOptions.map((o) => `${o.name} ${o.value}`).join(", "),
+			variant.optionValues.map((o) => `${o.optionName} ${o.name}`).join(", "),
+		);
+	}
+	// Find variants the export would remove
+	const wantedSkus = new Set<string | null>(input.variants.map((v) => v.sku));
+	for (const v of current.variants.nodes) {
+		if (!wantedSkus.has(v.sku)) changes.push(`remove variant: ${v.sku || "(no SKU)"}`);
+	}
+
+	// Shopify tags ignore case
+	if (!current.tags.some((t) => t.toLowerCase() === sketch.City.trim().toLowerCase())) {
+		changes.push(`add tag: ${sketch.City}`);
+	}
+
+	// productInput only sends this along with images
+	if (withImages && sketch.Out !== undefined) {
+		compare("omit_from_featured", current.omitFromFeatured?.value ?? "none", String(sketch.Out));
+	}
+	return changes;
+}
+
+// writes one product to Shopify and tags it with its city. Creates it when there's no `existingId`.
+async function upsertProduct(
+	sketch: ParsedSketch,
+	input: ProductInput,
+	existingId: string | undefined,
+) {
+	// Create or update the product
+	const res = await runQuery(productSetMutation, {
+		identifier: existingId
+			? { id: existingId }
+			: undefined,
+		input: existingId
+			? input
+			: { ...input, handle: `${slugify(sketch.Subject)}` },
+	});
+	const { userErrors, product } = res.data.productSet;
+	if (userErrors.length) throw new Error(JSON.stringify(userErrors));
+
+	// Add the city tag, keeping any existing tags
+	const tagged = await runQuery(tagsAddMutation, { id: product.id, tags: [sketch.City] });
+	const tagErrors = tagged.data.tagsAdd.userErrors;
+	if (tagErrors.length) throw new Error(`tagsAdd "${sketch.City}": ${JSON.stringify(tagErrors)}`);
+}
+
 type UpdateProductsOptions = {
 	/** SKU -> uploaded images; sketches without an entry keep their current media */
 	assets?: Map<string, ProductAssets> | undefined;
 	/** log what would change without writing to Shopify */
 	dryRun?: boolean | undefined;
+	/** dry run only: whether the real export would include images, which it can't tell from `assets` */
+	previewImages?: boolean | undefined;
 };
 
-// creates or updates one product per sketch. Existing products are matched by the
-// base SKU (11×14" Matted), so products from earlier CSV imports are updated in place.
 export async function updateProducts(
 	sketches: ParsedSketch[],
-	{ assets = new Map(), dryRun = false }: UpdateProductsOptions = {},
+	{ assets = new Map(), dryRun = false, previewImages = false }: UpdateProductsOptions = {},
 ) {
 	// Verify the ID for Shopify's product type taxonomy
 	const categoryId = await findCategoryId(CATEGORY_NAME);
@@ -118,39 +241,40 @@ export async function updateProducts(
 	// Poll Shopify's API to check which products are already in its system.
 	const existing = await productIdsBySku(sketches.map((s) => s.SKU));
 
-	let created = 0, updated = 0;
+	// Get the current values of those products to compare against.
+	const currentProducts = await currentProductsById([...new Set(existing.values())]);
+
+	let created = 0, updated = 0, unchanged = 0;
 	const failed: { sku: string; error: string }[] = [];
 
 	console.log("");
 
 	for (const [i, sketch] of sketches.entries()) {
-		// Log the current item
+		// Log current item w. position
 		const progress = styleText("dim", `[${i + 1}/${sketches.length}]`);
 		const currSketch = `${styleText("cyan", sketch.SKU)} ${styleText("bold", sketch.Subject)}`;
-		console.log(`${progress} ${currSketch}`);
 
 		try {
 			const existingId: string | undefined = existing.get(sketch.SKU); // Is this already in Shopify?
-			const input = productInput(sketch, categoryId, assets.get(sketch.SKU));
+			const current = existingId ? currentProducts.get(existingId) : undefined;
+			// Build the product as it should look in Shopify
+			const productAssets = assets.get(sketch.SKU);
+			const input = productInput(sketch, categoryId, productAssets);
 
-			if (dryRun) {
-				console.log(`  would ${existingId ? `update ${existingId}` : "create"}: ${sketch.SKU} ${sketch.Subject}`);
-			} else {
-				const res = await runQuery(productSetMutation, {
-					identifier: existingId
-						? { id: existingId }
-						: undefined,
-					input: existingId
-						? input
-						: { ...input, handle: `${slugify(sketch.City)}-${slugify(sketch.Subject)}` },
-				});
-				const { userErrors, product } = res.data.productSet;
-				if (userErrors.length) throw new Error(JSON.stringify(userErrors));
-
-				const tagged = await runQuery(tagsAddMutation, { id: product.id, tags: [sketch.City] });
-				const tagErrors = tagged.data.tagsAdd.userErrors;
-				if (tagErrors.length) throw new Error(`tagsAdd "${sketch.City}": ${JSON.stringify(tagErrors)}`);
+			// Compare it with the current product, and skip it if nothing would change
+			const changes = current
+				? describeChanges(current, sketch, input, dryRun ? previewImages : productAssets !== undefined)
+				: [];
+			if (current && changes.length === 0 && !productAssets) {
+				unchanged++;
+				continue;
 			}
+
+			// If there are changes, log them.
+			console.log(`${progress} ${currSketch}${existingId ? "" : styleText("green", " (new)")}`);
+			for (const change of changes) console.log(`  ${change}`);
+
+			if (!dryRun) await upsertProduct(sketch, input, existingId);
 			existingId ? updated++ : created++;
 		} catch (error) {
 			failed.push({ sku: sketch.SKU, error: (error as Error).message });
@@ -159,13 +283,14 @@ export async function updateProducts(
 		console.log("");
 	}
 
+	// Print the results
 	if (dryRun) {
-		console.log(`dry run: ${created} would be created, ${updated} would be updated, nothing was written`);
+		console.log(`dry run: ${created} created, ${updated} updated, ${unchanged} unchanged`);
 		if (failed.length) console.error(failed.map((f) => `  ${f.sku}: ${f.error}`).join("\n"));
 		return;
 	}
 
 	const withoutImages = sketches.filter((s) => !assets.has(s.SKU)).length;
-	console.log(`\n${created} created, ${updated} updated, ${failed.length} failed, ${withoutImages} without images`);
+	console.log(`\n${created} created, ${updated} updated, ${unchanged} unchanged, ${failed.length} failed, ${withoutImages} without images`);
 	if (failed.length) console.error(failed.map((f) => `  ${f.sku}: ${f.error}`).join("\n"));
 }
