@@ -37,7 +37,7 @@ query currentProducts($ids: [ID!]!) {
 			tags
 			category { id fullName }
 			options { name optionValues { name } }
-			variants(first: 10) { nodes { sku price selectedOptions { name value } } }
+			variants(first: 10) { nodes { sku price selectedOptions { name value } inventoryItem { tracked } } }
 			omitFromFeatured: metafield(namespace: "custom", key: "omit_from_featured") { value }
 		}
 	}
@@ -97,7 +97,14 @@ type CurrentProduct = {
 	tags: string[];
 	category: { id: string; fullName: string } | null;
 	options: { name: string; optionValues: { name: string }[] }[];
-	variants: { nodes: { sku: string | null; price: string; selectedOptions: { name: string; value: string }[] }[] };
+	variants: {
+		nodes: {
+			sku: string | null;
+			price: string;
+			selectedOptions: { name: string; value: string }[];
+			inventoryItem: { tracked: boolean };
+		}[];
+	};
 	omitFromFeatured: { value: string } | null;
 };
 
@@ -128,6 +135,7 @@ function productInput(sketch: ParsedSketch, categoryId: string, assets?: Product
 			optionValues: variantOptions(v),
 			sku: `${sketch.SKU}${v.suffix}`,
 			price: v.price,
+			inventoryItem: { tracked: false }, // prints never sell out
 		})),
 	};
 }
@@ -170,6 +178,11 @@ function describeChanges(
 		if (Number(existing.price) !== Number(variant.price)) {
 			changes.push(`price (${variant.sku}): ${existing.price} → ${variant.price}`);
 		}
+		compare(
+			`track inventory (${variant.sku})`,
+			String(existing.inventoryItem.tracked),
+			String(variant.inventoryItem.tracked),
+		);
 		compare(
 			`variant (${variant.sku})`,
 			existing.selectedOptions.map((o) => `${o.name} ${o.value}`).join(", "),
