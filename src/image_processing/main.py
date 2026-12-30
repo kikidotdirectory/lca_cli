@@ -55,9 +55,9 @@ def convert_psd_to_jpg(file_path: Path, out_dir: Path = OUT_DIR) -> tuple[Path, 
     image = psdimage.composite()
 
     image = image.convert('RGB').filter(ImageFilter.SHARPEN)
-    thumbnail = make_thumbnail(image, 400)
+    thumbnail = make_thumbnail(image, 1320)
     margin = 80  # padding of watermarks from the image edges
-    main = make_thumbnail(image, 2000)  # since image is only shrinking, can reuse
+    main = make_thumbnail(image, 3000)  # since image is only shrinking, can reuse
     stamp = pngify_svg(IN_DIR / 'stamp.svg', 100)  # create png watermark with [int] width
     link = Image.open(IN_DIR / 'link.png').convert('RGBA')
 
